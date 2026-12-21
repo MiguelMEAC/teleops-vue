@@ -435,6 +435,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useNavigationStore } from '@/stores/navigation'
 import { useTeleOpsStore } from '@/stores/teleopsStore'
+import { formatearEstadoLegible, normalizarPrioridad } from '@/utils/ticketDisplay'
 import { api } from '@/services/api'
 import type { Ticket } from '@/types'
 import TicketCard from '@/components/tickets/TicketCard.vue'
@@ -490,12 +491,12 @@ const ticketsFiltrados = computed(() => {
       if (!match) return false
     }
 
-    // Filtro por pestaña
-    if (filtroActivo.value === 'todos') return t.estado !== 'Cerrado'
-    if (filtroActivo.value === 'criticos') return t.prioridad === 'Alta' || t.prioridad === 'Crítica'
-    if (filtroActivo.value === 'asignar') return t.estado === 'Creado' || t.estado === 'Pendiente'
+    // Filtro por pestaña (soporta los 11 estados)
+    if (filtroActivo.value === 'todos') return t.estado !== 'Cerrado' && t.estado !== 'Cancelado'
+    if (filtroActivo.value === 'criticos') return ['critica', 'alta'].includes(normalizarPrioridad(t.prioridad).clave)
+    if (filtroActivo.value === 'asignar') return ['Creado', 'Pendiente', 'PENDIENTE_REPROGRAMACION', 'POSPONER', 'EN_ESPERA'].includes(t.estado)
     if (filtroActivo.value === 'ruta') return t.estado === 'En Ruta' || t.estado === 'Programado'
-    if (filtroActivo.value === 'auditar') return t.estado === 'Auditar' || t.estado === 'Auditoría'
+    if (filtroActivo.value === 'auditar') return ['Auditar', 'Auditoría', 'REVISOR_SOPORTE', 'DEBUILT_PENDIENTE'].includes(t.estado)
     if (filtroActivo.value === 'cerradas') return t.estado === 'Cerrado'
 
     return true
@@ -549,8 +550,8 @@ function descargarArchivoCsv(nombre: string, lista: Ticket[]) {
     t.tipo_servicio,
     `"${String(t.cliente_nombre || '').replace(/"/g, '""')}"`,
     `"${String(t.actividad || '').replace(/"/g, '""')}"`,
-    t.estado,
-    t.prioridad,
+    `"${formatearEstadoLegible(t.estado)}"`,
+    normalizarPrioridad(t.prioridad).etiqueta,
     `"${String(t.zona || '').replace(/"/g, '""')}"`,
     `"${String(t.tecnico_nombre || '').replace(/"/g, '""')}"`,
     t.fecha_programada || '',

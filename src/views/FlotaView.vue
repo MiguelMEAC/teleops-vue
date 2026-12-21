@@ -255,7 +255,7 @@
               <template v-if="!v.tecnico_id || v.tecnico_id === 'SIN_ASIGNAR'">
                 <span class="text-slate-400 italic">Sin Asignar (En Reserva)</span>
               </template>
-              <template v-else-if="v.tipo === 'CAMIONETA' && v.tecnico_secundario_nombre">
+              <template v-else-if="v.tecnico_secundario_nombre">
                 <strong class="text-slate-800">{{ v.tecnico_nombre }}</strong>
                 <span class="text-slate-400 font-normal">•</span>
                 <strong class="text-slate-800">{{ v.tecnico_secundario_nombre }}</strong>

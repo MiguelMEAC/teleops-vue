@@ -378,7 +378,7 @@
             <AlertTriangle class="w-3.5 h-3.5" />
             <span>Acción con impacto en la operación:</span>
           </p>
-          <p class="mt-0.5">El ticket pasará automáticamente a estado <strong>PENDIENTE_REPROGRAMACION</strong> y se registrará trazabilidad inmutable.</p>
+          <p class="mt-0.5">El ticket pasará automáticamente a estado <strong>{{ formatearEstadoLegible('PENDIENTE_REPROGRAMACION') }}</strong> y se registrará trazabilidad inmutable.</p>
         </div>
 
         <div class="space-y-1.5 text-xs text-slate-600">

@@ -670,6 +670,10 @@
             <input type="text" v-model="formAP.referencia_equipo" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs font-semibold text-slate-800" placeholder="Ej. MikroTik NetMetal 5 / Rocket Prism 5AC" />
           </div>
           <div>
+            <label class="block text-xs font-bold text-slate-700 uppercase mb-1">IP Antena / Gestión (IPv4):</label>
+            <input type="text" v-model.trim="formAP.ip_antena" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs font-data-mono text-slate-800" placeholder="Ej. 10.10.1.25 (opcional)" />
+          </div>
+          <div>
             <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Estado Operativo del AP:</label>
             <select v-model="formAP.activo" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs font-semibold text-slate-800">
               <option value="SI">Activo (Encendido / En Emisión)</option>
@@ -755,6 +759,7 @@
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
 import { api } from '@/services/api'
+import { esIpv4ValidaOVacia } from '@/utils/geoCoords'
 import type { RadioRF } from '@/types'
 
 const props = withDefaults(defineProps<{
@@ -816,6 +821,7 @@ const formAP = reactive({
   canal_mhz: 20,
   frecuencia_mhz: 5500,
   referencia_equipo: '',
+  ip_antena: '',
   activo: 'SI'
 })
 
@@ -1016,6 +1022,7 @@ async function guardarEnlaceAP() {
       canal_mhz: formAP.canal_mhz,
       frecuencia_mhz: formAP.frecuencia_mhz,
       referencia_equipo: formAP.referencia_equipo,
+      ip_antena: esIpv4ValidaOVacia(formAP.ip_antena) ? formAP.ip_antena : (() => { throw new Error('IP de antena inválida (usa formato IPv4, ej. 10.10.1.2)') })(),
       activo: formAP.activo
     })
     if (!res.ok) return notificar(res.error || 'Error guardando enlace', true)

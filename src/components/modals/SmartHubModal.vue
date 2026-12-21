@@ -229,6 +229,15 @@
           </button>
 
           <div class="flex items-center gap-2 flex-wrap justify-end">
+            <button
+              v-if="ticket.coordenadas"
+              type="button"
+              @click="miniMapaAbierto = true"
+              class="px-3 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 font-bold text-xs cursor-pointer transition-all whitespace-nowrap"
+            >
+              🗺️ Ver Mapa GPS
+            </button>
+
             <!-- Programar / Reprogramar -->
             <button
               v-if="authStore.can('programar') && ['Creado', 'Pendiente', 'POSPONER', 'EN_ESPERA', 'PENDIENTE_REPROGRAMACION'].includes(ticket.estado)"
@@ -311,6 +320,14 @@
         </div>
       </div>
     </div>
+
+    <MiniMapaModal
+      :visible="miniMapaAbierto"
+      :coordenadas="ticket?.coordenadas"
+      :titulo="ticket?.cliente_nombre"
+      :subtitulo="ticket?.numero_ticket"
+      @close="miniMapaAbierto = false"
+    />
   </Teleport>
 </template>
 
@@ -320,6 +337,7 @@ import { api } from '@/services/api'
 import { useTeleOpsStore } from '@/stores/teleopsStore'
 import { useAuthStore } from '@/stores/auth'
 import { formatearEstadoLegible, obtenerBadgeEstado, normalizarPrioridad, obtenerPasoStepper } from '@/utils/ticketDisplay'
+import MiniMapaModal from '@/components/modals/MiniMapaModal.vue'
 import type { Ticket } from '@/types'
 import {
   Layers,
@@ -348,6 +366,7 @@ const pasosCiclo = [
 ]
 
 const authStore = useAuthStore()
+const miniMapaAbierto = ref(false)
 
 const pasoActualIdx = computed(() => {
   const info = obtenerPasoStepper(props.ticket?.estado)

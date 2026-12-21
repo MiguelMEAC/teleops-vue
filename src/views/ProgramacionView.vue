@@ -618,21 +618,21 @@ function resetearFiltros() {
 // Filtro Reactivo de Tickets
 const ticketsFiltrados = computed(() => {
   return tickets.value.filter(t => {
-    // 1. Tab de Estado
+    // 1. Tab de Estado (soporta los 11 estados)
     if (filtroTab.value === 'pendientes') {
-      if (t.estado !== 'Creado' && t.estado !== 'Pendiente') return false
+      if (!['Creado', 'Pendiente', 'PENDIENTE_REPROGRAMACION', 'POSPONER', 'EN_ESPERA'].includes(t.estado)) return false
     } else if (filtroTab.value === 'programadas') {
       if (t.estado !== 'Programado' && t.estado !== 'En Ruta') return false
     } else if (filtroTab.value === 'novedades') {
       if (t.estado !== 'Programado' || t.fecha_programada) return false
     } else if (filtroTab.value === 'atendidas') {
-      if (t.estado !== 'Auditar') return false
+      if (!['Auditar', 'REVISOR_SOPORTE', 'DEBUILT_PENDIENTE'].includes(t.estado)) return false
     } else if (filtroTab.value === 'cerradas') {
       if (t.estado !== 'Cerrado') return false
     } else if (filtroTab.value === 'completadas') {
       if (t.estado !== 'Auditar' && t.estado !== 'Cerrado') return false
     } else {
-      // 'todas' (Activas por defecto): Excluir cerradas
+      // 'todas' (Activas por defecto): Excluir cerradas y canceladas
       if (t.estado === 'Cerrado' || t.estado === 'Cancelado') return false
     }
 

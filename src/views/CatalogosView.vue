@@ -278,6 +278,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { api } from '@/services/api'
 import { useTeleOpsStore } from '@/stores/teleopsStore'
+import { useAuthStore } from '@/stores/auth'
 import ModalClienteCrud from '@/components/modals/ModalClienteCrud.vue'
 import { 
   UserCheck, 
@@ -311,6 +312,7 @@ const tabs = [
 ]
 
 const teleopsStore = useTeleOpsStore()
+const authStore = useAuthStore()
 const tabActiva = ref<EntidadTab>('Clientes')
 const busqueda = ref('')
 const mostrarSoloActivos = ref(true)
@@ -428,40 +430,134 @@ function onClienteGuardadoCrud(cli: any, accion: 'creado' | 'actualizado') {
   }
 }
 
-function editarItem(item: any) {
+const MAPA_ENTIDAD_API: Partial<Record<EntidadTab, 'clientes' | 'escuelas' | 'infraestructura' | 'actividades' | 'usuarios'>> = {
+  Clientes: 'clientes',
+  Escuelas: 'escuelas',
+  Infraestructura: 'infraestructura',
+  Actividades: 'actividades',
+  Usuarios: 'usuarios',
+}
+
+async function editarItem(item: any) {
+  if (!authStore.can('admin') && tabActiva.value !== 'Clientes') {
+    window.dispatchEvent(new CustomEvent('teleops:toast', { detail: { mensaje: 'Solo ADMIN puede editar este catálogo.' } }))
+    return
+  }
   if (tabActiva.value === 'Clientes') {
     clienteParaEditar.value = item
     modalClienteCrudVisible.value = true
     return
   }
-  const nuevoNombre = prompt('Editar nombre de ' + item.codigo + ':', item.nombre)
-  if (nuevoNombre) {
-    item.nombre = nuevoNombre
+  const entApi = MAPA_ENTIDAD_API[tabActiva.value]
+  const idItem = String(item.id || item.escuela_id || item.infra_id || item.actividad_id || item.email || item.codigo || '')
+  const nuevoNombre = prompt(`Editar nombre de ${idItem}:`, item.nombre || item.establecimiento || item.nombre_actividad || '')
+  if (!nuevoNombre) return
+
+  if (entApi) {
+    const payload: Record<string, any> = { ...item }
+    if (entApi === 'escuelas') {
+      payload.establecimiento = nuevoNombre
+      const nodoIn = prompt('Nodo / Torre asociada (se normaliza automáticamente):', item.nodo || '')
+      if (nodoIn !== null) payload.nodo = nodoIn
+    } else if (entApi === 'infraestructura') {
+      payload.nombre = nuevoNombre
+      const depIn = prompt('Depende de (Nodo padre):', item.depende_de || '')
+      if (depIn !== null) payload.depende_de = depIn
+    } else if (entApi === 'actividades') {
+      payload.nombre_actividad = nuevoNombre
+      const valIn = prompt('Valor baremo (puntos):', String(item.valor ?? 0))
+      if (valIn !== null && valIn.trim() !== '') payload.valor = Number(valIn)
+    } else if (entApi === 'usuarios') {
+      payload.nombre = nuevoNombre
+      delete payload.pin
+      const nuevoPin = prompt('Nuevo PIN (dejar vacío para conservar el actual sin sobrescribir):', '')
+      if (nuevoPin && nuevoPin.trim()) payload.pin = nuevoPin.trim()
+    }
+    try {
+      await api.guardarCatalogoEntidad(entApi, payload, idItem)
+      teleopsStore.invalidateAfterMutation('catalogos')
+      await cargarDatos()
+      window.dispatchEvent(new CustomEvent('teleops:toast', { detail: { mensaje: `${tabConfigActual.value.singular} actualizado en BD.` } }))
+      return
+    } catch (err: any) {
+      window.dispatchEvent(new CustomEvent('teleops:toast', { detail: { mensaje: err?.message || 'Error actualizando registro' } }))
+      return
+    }
   }
+  item.nombre = nuevoNombre
 }
 
-function toggleBajaLogica(item: any) {
+async function toggleBajaLogica(item: any) {
+  if (!authStore.can('admin')) {
+    window.dispatchEvent(new CustomEvent('teleops:toast', { detail: { mensaje: 'Solo ADMIN puede desactivar registros.' } }))
+    return
+  }
+  const entApi = MAPA_ENTIDAD_API[tabActiva.value]
+  const idItem = String(item.id || item.escuela_id || item.infra_id || item.actividad_id || item.email || item.codigo || '')
+  if (entApi && idItem && item.activo) {
+    try {
+      await api.desactivarCatalogoEntidad(entApi, idItem)
+      teleopsStore.invalidateAfterMutation('catalogos')
+      await cargarDatos()
+      return
+    } catch (err: any) {
+      window.dispatchEvent(new CustomEvent('teleops:toast', { detail: { mensaje: err?.message || 'Error al desactivar registro' } }))
+      return
+    }
+  }
   item.activo = !item.activo
 }
 
-function abrirModalCrear() {
+async function abrirModalCrear() {
+  if (!authStore.can('admin') && tabActiva.value !== 'Clientes') {
+    window.dispatchEvent(new CustomEvent('teleops:toast', { detail: { mensaje: 'Solo ADMIN puede crear registros en este catálogo.' } }))
+    return
+  }
   if (tabActiva.value === 'Clientes') {
     clienteParaEditar.value = null
     modalClienteCrudVisible.value = true
     return
   }
+  const entApi = MAPA_ENTIDAD_API[tabActiva.value]
   const nom = prompt('Ingrese el nombre de la nueva entidad (' + tabConfigActual.value.singular + '):')
-  if (nom) {
-    const nuevoId = tabActiva.value.slice(0, 3).toUpperCase() + '-' + Math.floor(1000 + Math.random() * 9000)
-    catalogoMock.value[tabActiva.value].unshift({
-      id: nuevoId,
-      codigo: nuevoId,
-      nombre: nom,
-      municipio: 'BARBOSA',
-      zona: 'BARBOSA',
-      activo: true,
-      atributo: 'NUEVO'
-    })
+  if (!nom || !nom.trim()) return
+
+  if (entApi) {
+    const payload: Record<string, any> = {}
+    if (entApi === 'escuelas') {
+      payload.establecimiento = nom.trim()
+      payload.municipio = prompt('Municipio:', 'BARBOSA') || 'BARBOSA'
+      payload.zona = payload.municipio
+      payload.nodo = prompt('Nodo / Torre (opcional):', '') || ''
+      payload.tecnologia = prompt('Tecnología (STARLINK / RADIO / FTTH):', 'STARLINK') || 'STARLINK'
+    } else if (entApi === 'infraestructura') {
+      payload.nombre = nom.trim()
+      payload.municipio = prompt('Municipio:', 'BARBOSA') || 'BARBOSA'
+      payload.zona = payload.municipio
+      payload.depende_de = prompt('Depende de (Nodo padre, opcional):', '') || ''
+    } else if (entApi === 'actividades') {
+      payload.nombre_actividad = nom.trim()
+      payload.valor = Number(prompt('Puntos baremo:', '0.5') || '0.5')
+      payload.tipo_entidad = (prompt('Tipo entidad (CLIENTE / ESCUELA / INFRAESTRUCTURA / INTERNO):', 'CLIENTE') || 'CLIENTE').toUpperCase()
+    } else if (entApi === 'usuarios') {
+      const email = prompt('Correo electrónico del usuario:')
+      if (!email || !email.includes('@')) return
+      payload.email = email.trim().toLowerCase()
+      payload.nombre = nom.trim()
+      payload.rol = (prompt('Rol (ADMIN/JEFE_SOPORTE/JEFE_NOC/PROGRAMACION/SOPORTE/NOC/TECNICO/BODEGA):', 'SOPORTE') || 'SOPORTE').toUpperCase()
+      const pinNuevo = prompt('PIN inicial (opcional):', '')
+      if (pinNuevo && pinNuevo.trim()) payload.pin = pinNuevo.trim()
+    }
+    try {
+      await api.guardarCatalogoEntidad(entApi, payload)
+      teleopsStore.invalidateAfterMutation('catalogos')
+      await cargarDatos()
+      window.dispatchEvent(new CustomEvent('teleops:toast', { detail: { mensaje: `${tabConfigActual.value.singular} creado en BD.` } }))
+      return
+    } catch (err: any) {
+      window.dispatchEvent(new CustomEvent('teleops:toast', { detail: { mensaje: err?.message || 'Error creando registro' } }))
+      return
+    }
   }
 }
 
@@ -479,15 +575,65 @@ async function cargarDatos() {
     cargando.value = true
   }
   try {
-    const res = await api.getCatalogos()
-    if (res?.ok && res.catalogos) {
-      for (const k of keys) {
-        if (Array.isArray(res.catalogos[k]) && res.catalogos[k].length > 0) {
-          catalogoMock.value[k] = res.catalogos[k]
+    const [resBase, rEsc, rInf, rAct, rUsr] = await Promise.allSettled([
+      api.getCatalogos(),
+      api.getCatalogoEntidad('escuelas', { limite: 2000 }),
+      api.getCatalogoEntidad('infraestructura', { limite: 1000 }),
+      api.getCatalogoEntidad('actividades', { limite: 500 }),
+      authStore.can('admin') ? api.getCatalogoEntidad('usuarios', { limite: 200 }) : Promise.resolve({ ok: false, items: [] }),
+    ])
+    if (resBase.status === 'fulfilled' && resBase.value?.ok && resBase.value.catalogos) {
+      for (const k of ['Clientes', 'Materiales', 'Tecnicos'] as EntidadTab[]) {
+        if (Array.isArray(resBase.value.catalogos[k]) && resBase.value.catalogos[k].length > 0) {
+          catalogoMock.value[k] = resBase.value.catalogos[k]
         }
       }
-      teleopsStore.setDomain('catalogos', res.catalogos, false)
     }
+    if (rEsc.status === 'fulfilled' && rEsc.value?.ok) {
+      catalogoMock.value.Escuelas = rEsc.value.items.map((e: any) => ({
+        ...e,
+        id: e.escuela_id,
+        codigo: e.codigo_dane || e.escuela_id,
+        nombre: e.establecimiento || e.sede || e.escuela_id,
+        atributo: e.tecnologia || e.nodo || 'ESCUELA',
+        activo: String(e.activo || 'SI').toUpperCase() !== 'NO',
+      }))
+    }
+    if (rInf.status === 'fulfilled' && rInf.value?.ok) {
+      catalogoMock.value.Infraestructura = rInf.value.items.map((i: any) => ({
+        ...i,
+        id: i.infra_id,
+        codigo: i.infra_id,
+        nombre: i.nombre,
+        atributo: i.depende_de || i.infraestructura || 'TORRE',
+        activo: String(i.activo || 'SI').toUpperCase() !== 'NO',
+      }))
+    }
+    if (rAct.status === 'fulfilled' && rAct.value?.ok) {
+      catalogoMock.value.Actividades = rAct.value.items.map((a: any) => ({
+        ...a,
+        id: a.actividad_id,
+        codigo: a.actividad_id,
+        nombre: a.nombre_actividad,
+        municipio: a.tipo_entidad || 'GENERAL',
+        zona: `${a.valor ?? 0} pts`,
+        atributo: `${a.valor ?? 0} pts`,
+        activo: String(a.activo || 'SI').toUpperCase() !== 'NO',
+      }))
+    }
+    if (rUsr.status === 'fulfilled' && rUsr.value?.ok) {
+      catalogoMock.value.Usuarios = rUsr.value.items.map((u: any) => ({
+        ...u,
+        id: u.email,
+        codigo: u.rol,
+        nombre: u.nombre || u.email,
+        municipio: u.email,
+        zona: u.rol,
+        atributo: u.rol,
+        activo: String(u.activo || 'SI').toUpperCase() !== 'NO',
+      }))
+    }
+    teleopsStore.setDomain('catalogos', catalogoMock.value, false)
   } catch (err) {
     console.warn('Usando catálogos locales de respaldo:', err)
   } finally {

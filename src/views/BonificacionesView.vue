@@ -274,10 +274,19 @@ async function cargarBonificaciones(desde = '', hasta = '') {
     ranking.value = cached
   }
   try {
-    const data = await api.getBonificaciones({ desde, hasta })
-    if (data?.ok && Array.isArray(data.ranking) && data.ranking.length > 0) {
-      ranking.value = data.ranking
-      teleopsStore.setDomain(cacheKey, data.ranking, true)
+    const mes = desde && hasta && desde.slice(0, 7) === hasta.slice(0, 7) ? desde.slice(0, 7) : undefined
+    const data = await api.getBonificaciones({ mes, desde: desde || undefined, hasta: hasta || undefined })
+    if (data?.ok && Array.isArray(data.ranking)) {
+      const normalizado = data.ranking.map((r: any) => ({
+        ...r,
+        id: r.tecnicoId || r.id,
+        nombre: r.tecnico || r.nombre,
+        cerrados: r.ticketsCerrados ?? r.cerrados ?? 0,
+        puntos: Number(r.puntos || 0),
+        items: Array.isArray(r.items) ? r.items : []
+      }))
+      ranking.value = normalizado
+      teleopsStore.setDomain(cacheKey, normalizado, true)
     }
   } catch {
     // Mantiene respaldo local si backend no está disponible
@@ -298,8 +307,31 @@ function aplicarPreset(preset: 'historico' | 'este_mes' | '15_dias') {
   cargarBonificaciones(ini, hasta)
 }
 
-function abrirDetalle(row: any) {
+async function abrirDetalle(row: any) {
   tecnicoDetalle.value = row
+  const tid = String(row?.tecnicoId || row?.id || '').trim()
+  if (!tid) return
+  try {
+    const det = await api.getBonificacionesDetalle(tid)
+    if (det?.ok && Array.isArray(det.items)) {
+      tecnicoDetalle.value = {
+        ...row,
+        nombre: det.tecnicoNombre || row.nombre,
+        cerrados: det.totalTickets,
+        puntos: det.totalPuntos,
+        items: det.items.map((it: any) => ({
+          ...it,
+          numero_ticket: it.ticket_id,
+          cliente_nombre: it.entidad_nombre || '—',
+          actividad: it.actividad_nombre || '—',
+          fecha: it.fecha_cierre || '—',
+          puntos: it.puntos_otorgados ?? it.puntos ?? 0
+        }))
+      }
+    }
+  } catch {
+    // Mantiene items en memoria si falla detalle
+  }
 }
 
 function exportarCSV() {

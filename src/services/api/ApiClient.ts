@@ -28,6 +28,7 @@ export interface ApiClient {
     canal_mhz: number
     frecuencia_mhz: number
     referencia_equipo?: string
+    ip_antena?: string
     activo?: string
   }): Promise<{ ok: boolean; radio_id?: string; mensaje?: string; error?: string }>
   toggleRadioRF(radioId: string): Promise<{ ok: boolean; nuevoEstado?: string; mensaje?: string; error?: string }>
