@@ -1,0 +1,10 @@
+node_modules/
+dist/
+dist-gas/
+.DS_Store
+*.log
+data/*.xlsx
+data/*.db
+data/*.db.bak
+data/*.db-*
+data/.auth_secret

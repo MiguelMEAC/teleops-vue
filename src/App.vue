@@ -1,0 +1,157 @@
+<template>
+  <div class="min-h-screen bg-[#f4f6f9] flex flex-col font-sans">
+    <!-- Sidebar Navegación -->
+    <Sidebar />
+
+    <!-- Header Superior -->
+    <Header @refrescar="recargarModuloActual" />
+
+    <!-- Contenedor Principal (Offset para Sidebar en desktop) -->
+    <div class="lg:pl-64 flex flex-col min-h-screen pt-16">
+      <main class="relative w-full min-h-[calc(100vh-4rem)] bg-canvas-dots pb-24 md:pb-8">
+        <section class="w-full px-3 sm:px-6 lg:px-8 pt-4 pb-12 max-w-[1600px] mx-auto">
+          <!-- Vistas Dinámicas según módulo activo -->
+          <div v-if="navStore.moduloActivo === 'bodega'" class="animate-in fade-in duration-200">
+            <BodegaView />
+          </div>
+
+          <div v-else-if="navStore.moduloActivo === 'frecuencias'" class="animate-in fade-in duration-200">
+            <FrecuenciasView />
+          </div>
+
+          <div v-else-if="navStore.moduloActivo === 'flota'" class="animate-in fade-in duration-200">
+            <FlotaView />
+          </div>
+
+          <div v-else-if="navStore.moduloActivo === 'auditoria'" class="animate-in fade-in duration-200">
+            <AuditoriaView />
+          </div>
+
+          <div v-else-if="navStore.moduloActivo === 'bonificaciones'" class="animate-in fade-in duration-200">
+            <BonificacionesView />
+          </div>
+
+          <div v-else-if="navStore.moduloActivo === 'programacion'" class="animate-in fade-in duration-200">
+            <ProgramacionView />
+          </div>
+
+          <div v-else-if="navStore.moduloActivo === 'smarthub'" class="animate-in fade-in duration-200">
+            <SmartHubView />
+          </div>
+
+          <div v-else-if="navStore.moduloActivo === 'catalogos'" class="animate-in fade-in duration-200">
+            <CatalogosView />
+          </div>
+
+          <div v-else class="animate-in fade-in duration-200">
+            <MesaTicketsView />
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- Barra de Navegación Inferior Móvil (<1024px) -->
+    <nav
+      aria-label="Navegación rápida móvil"
+      class="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-xs border-t border-slate-200 px-1 py-1 flex items-center justify-around shadow-[0_-4px_16px_rgba(11,19,43,0.06)]"
+    >
+      <button
+        v-for="item in bottomNavItems"
+        :key="item.id"
+        type="button"
+        @click="navStore.navegarA(item.id)"
+        class="min-h-[44px] min-w-[44px] px-2 py-1 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors cursor-pointer"
+        :class="navStore.moduloActivo === item.id ? 'text-[#FF5E14] bg-orange-50' : 'text-slate-500 hover:text-[#0B132B]'"
+      >
+        <span class="material-symbols-outlined text-[19px]">{{ item.icon }}</span>
+        <span class="leading-none truncate max-w-[60px]">{{ item.label }}</span>
+      </button>
+    </nav>
+
+    <!-- Modal Global de Frecuencias RF (z-[9000]) -->
+    <ModalFrecuenciasRF
+      v-if="navStore.modalFrecuenciasAbierto"
+      :torre-inicial="navStore.torreFrecuenciasSeleccionada"
+      @cerrar="navStore.cerrarFrecuencias"
+    />
+
+    <!-- Toast Flotante Global No Bloqueante (z-[9950]) -->
+    <div
+      id="teleops-toast"
+      role="status"
+      aria-live="polite"
+      class="fixed bottom-20 lg:bottom-6 right-4 sm:right-8 z-[9950] flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-slate-900/95 text-white shadow-2xl border border-slate-700/80 backdrop-blur-md transition-all duration-300 pointer-events-none"
+      :class="toastVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3'"
+    >
+      <span class="material-symbols-outlined text-[18px] text-emerald-400">check_circle</span>
+      <span class="font-sans font-semibold text-[13px]">{{ toastMensaje }}</span>
+    </div>
+
+    <!-- Portal de Modales Global (z-index 9400 a 9950) -->
+    <div id="modal-root"></div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { ref, computed, defineAsyncComponent, onMounted, onUnmounted } from 'vue'
+import Sidebar from '@/components/layout/Sidebar.vue'
+import Header from '@/components/layout/Header.vue'
+import ModalFrecuenciasRF from '@/components/modals/ModalFrecuenciasRF.vue'
+import { useNavigationStore } from '@/stores/navigation'
+import { useAuthStore, puedeAccederModulo } from '@/stores/auth'
+import type { ModuloId } from '@/types'
+
+const navStore = useNavigationStore()
+const authStore = useAuthStore()
+const toastVisible = ref(false)
+const toastMensaje = ref('')
+let toastTimer: ReturnType<typeof setTimeout> | null = null
+
+function mostrarToastGlobal(ev: Event) {
+  const detail = (ev as CustomEvent)?.detail || {}
+  const msg = String(detail.mensaje || detail.message || '').trim()
+  if (!msg) return
+  toastMensaje.value = msg
+  toastVisible.value = true
+  if (toastTimer) clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => {
+    toastVisible.value = false
+  }, 2800)
+}
+
+onMounted(() => {
+  window.addEventListener('teleops:toast', mostrarToastGlobal)
+})
+onUnmounted(() => {
+  window.removeEventListener('teleops:toast', mostrarToastGlobal)
+  if (toastTimer) clearTimeout(toastTimer)
+})
+
+const ALL_BOTTOM_TABS: Array<{ id: ModuloId; label: string; icon: string }> = [
+  { id: 'tickets', label: 'Mesa', icon: 'confirmation_number' },
+  { id: 'programacion', label: 'Agenda', icon: 'calendar_month' },
+  { id: 'smarthub', label: 'SmartHub', icon: 'engineering' },
+  { id: 'auditoria', label: 'Auditoría', icon: 'verified' },
+  { id: 'bodega', label: 'Bodega', icon: 'inventory_2' },
+]
+
+const bottomNavItems = computed(() =>
+  ALL_BOTTOM_TABS.filter(tab => puedeAccederModulo(authStore.usuario.rol, tab.id)).slice(0, 5)
+)
+
+// Carga asíncrona limpia de módulos
+const MesaTicketsView = defineAsyncComponent(() => import('@/views/MesaTicketsView.vue'))
+const BodegaView = defineAsyncComponent(() => import('@/views/BodegaView.vue'))
+const FrecuenciasView = defineAsyncComponent(() => import('@/views/FrecuenciasView.vue'))
+const FlotaView = defineAsyncComponent(() => import('@/views/FlotaView.vue'))
+const AuditoriaView = defineAsyncComponent(() => import('@/views/AuditoriaView.vue'))
+const BonificacionesView = defineAsyncComponent(() => import('@/views/BonificacionesView.vue'))
+const ProgramacionView = defineAsyncComponent(() => import('@/views/ProgramacionView.vue'))
+const SmartHubView = defineAsyncComponent(() => import('@/views/SmartHubView.vue'))
+const CatalogosView = defineAsyncComponent(() => import('@/views/CatalogosView.vue'))
+
+function recargarModuloActual() {
+  console.log('🔄 Recargando datos del módulo:', navStore.moduloActivo)
+  window.dispatchEvent(new CustomEvent('teleops:refrescar', { detail: { modulo: navStore.moduloActivo } }))
+}
+</script>
