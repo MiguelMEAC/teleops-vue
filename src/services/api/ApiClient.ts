@@ -75,4 +75,9 @@ export interface ApiClient {
   desactivarCatalogoEntidad(entidad: 'escuelas' | 'infraestructura' | 'actividades' | 'usuarios' | 'clientes', id: string): Promise<{ ok: boolean; error?: string }>
   getConfigAlertasBodega(): Promise<{ ok: boolean; alertasActivas: boolean; rolesDestino: string; destinatariosAlerta?: string }>
   guardarConfigAlertasBodega(payload: { alertasActivas: boolean; rolesDestino?: string; destinatariosAlerta?: string }): Promise<{ ok: boolean }>
+
+  // M5A: Detalle completo, Bitácora global y Subida real de evidencias
+  getTicketDetalle(ticketId: string): Promise<{ ok: boolean; ticket: any; asignaciones: any[]; cambios: any[] }>
+  getBitacoraDespacho(filtros?: { limite?: number; evento?: string; desde?: string; hasta?: string }): Promise<{ ok: boolean; total: number; eventos: any[] }>
+  subirEvidenciaTicket(ticketId: string, payload: { nombre: string; mime: string; base64: string }): Promise<{ ok: boolean; url: string; bytes: number; mime: string; evidencias_url?: string }>
 }

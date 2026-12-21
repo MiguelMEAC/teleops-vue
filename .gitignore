@@ -5,6 +5,7 @@ dist-gas/
 *.log
 data/*.xlsx
 data/*.db
-data/*.db.bak
+data/*.db.*
 data/*.db-*
 data/.auth_secret
+data/uploads/

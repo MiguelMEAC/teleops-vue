@@ -387,4 +387,31 @@ export class LocalApiAdapter implements ApiClient {
       body: JSON.stringify(payload),
     })
   }
+
+  // --- M5A: DETALLE, BITÁCORA Y SUBIDA REAL DE EVIDENCIAS ---
+  async getTicketDetalle(ticketId: string) {
+    return this.request<{ ok: boolean; ticket: any; asignaciones: any[]; cambios: any[] }>(
+      `/tickets/${encodeURIComponent(ticketId)}`
+    )
+  }
+
+  async getBitacoraDespacho(filtros: { limite?: number; evento?: string; desde?: string; hasta?: string } = {}) {
+    const qs = new URLSearchParams()
+    if (filtros.limite) qs.set('limite', String(filtros.limite))
+    if (filtros.evento) qs.set('evento', filtros.evento)
+    if (filtros.desde) qs.set('desde', filtros.desde)
+    if (filtros.hasta) qs.set('hasta', filtros.hasta)
+    const qStr = qs.toString()
+    return this.request<{ ok: boolean; total: number; eventos: any[] }>(`/programacion/bitacora${qStr ? '?' + qStr : ''}`)
+  }
+
+  async subirEvidenciaTicket(ticketId: string, payload: { nombre: string; mime: string; base64: string }) {
+    return this.request<{ ok: boolean; url: string; bytes: number; mime: string; evidencias_url?: string }>(
+      `/tickets/${encodeURIComponent(ticketId)}/evidencias`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    )
+  }
 }

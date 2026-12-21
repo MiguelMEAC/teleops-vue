@@ -24,6 +24,7 @@ import {
   hoyBogotaYmd
 } from './workflow'
 import { operacionRouter } from './operacion'
+import { evidenciasRouter } from './evidencias'
 
 export const app = express()
 const PORT = Number(process.env.PORT || 3001)
@@ -31,6 +32,7 @@ const PORT = Number(process.env.PORT || 3001)
 app.use(cors())
 app.use(express.json({ limit: '15mb' }))
 app.use(operacionRouter)
+app.use(evidenciasRouter)
 
 // =========================================================================
 // 0. AUTENTICACIÓN Y SESIÓN (HMAC-SHA256 + RBAC 8 ROLES)

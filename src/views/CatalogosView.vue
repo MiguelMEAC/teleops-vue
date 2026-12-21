@@ -1,9 +1,9 @@
 <template>
   <div class="flex flex-col w-full pb-8 text-slate-800">
-    <!-- 1. 7 PESTAÑAS CANÓNICAS CON ESTILO BOUTIQUE PRO -->
+    <!-- 1. PESTAÑAS CANÓNICAS CON ESTILO BOUTIQUE PRO -->
     <div class="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs select-none mb-4">
       <button 
-        v-for="t in tabs" 
+        v-for="t in tabsVisibles" 
         :key="t.id"
         type="button" 
         class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg font-semibold transition-all cursor-pointer whitespace-nowrap"
@@ -15,6 +15,9 @@
       </button>
     </div>
 
+    <SystemAuditTab v-if="tabActiva === 'Auditoria' && authStore.can('admin')" />
+
+    <template v-else>
     <!-- 2. TARJETA HEADER HERO & CONTROLES -->
     <div class="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 shadow-xs space-y-4 mb-4">
       <div class="flex flex-wrap items-center justify-between gap-3">
@@ -262,6 +265,7 @@
         </div>
       </div>
     </div>
+    </template>
 
     <!-- MODAL CRUD UNIFICADO DE CLIENTES (ESTILO PRINCIPAL) -->
     <ModalClienteCrud
@@ -280,6 +284,7 @@ import { api } from '@/services/api'
 import { useTeleOpsStore } from '@/stores/teleopsStore'
 import { useAuthStore } from '@/stores/auth'
 import ModalClienteCrud from '@/components/modals/ModalClienteCrud.vue'
+import SystemAuditTab from '@/components/catalogos/SystemAuditTab.vue'
 import { 
   UserCheck, 
   GraduationCap, 
@@ -288,6 +293,7 @@ import {
   Package, 
   Users, 
   ShieldCheck, 
+  History,
   RotateCw, 
   Plus, 
   Search, 
@@ -299,20 +305,22 @@ import {
   X 
 } from 'lucide-vue-next'
 
-type EntidadTab = 'Clientes' | 'Escuelas' | 'Infraestructura' | 'Actividades' | 'Materiales' | 'Tecnicos' | 'Usuarios'
+type EntidadTab = 'Clientes' | 'Escuelas' | 'Infraestructura' | 'Actividades' | 'Materiales' | 'Tecnicos' | 'Usuarios' | 'Auditoria'
 
 const tabs = [
-  { id: 'Clientes' as EntidadTab, label: 'Clientes', singular: 'Cliente', icono: UserCheck },
-  { id: 'Escuelas' as EntidadTab, label: 'Escuelas', singular: 'Escuela', icono: GraduationCap },
-  { id: 'Infraestructura' as EntidadTab, label: 'Infraestructura', singular: 'Nodo / Torre', icono: Radio },
-  { id: 'Actividades' as EntidadTab, label: 'Actividades', singular: 'Actividad', icono: CheckSquare },
-  { id: 'Materiales' as EntidadTab, label: 'Materiales', singular: 'Material', icono: Package },
-  { id: 'Tecnicos' as EntidadTab, label: 'Técnicos', singular: 'Técnico', icono: Users },
-  { id: 'Usuarios' as EntidadTab, label: 'Usuarios', singular: 'Usuario', icono: ShieldCheck },
+  { id: 'Clientes' as EntidadTab, label: 'Clientes', singular: 'Cliente', icono: UserCheck, soloAdmin: false },
+  { id: 'Escuelas' as EntidadTab, label: 'Escuelas', singular: 'Escuela', icono: GraduationCap, soloAdmin: false },
+  { id: 'Infraestructura' as EntidadTab, label: 'Infraestructura', singular: 'Nodo / Torre', icono: Radio, soloAdmin: false },
+  { id: 'Actividades' as EntidadTab, label: 'Actividades', singular: 'Actividad', icono: CheckSquare, soloAdmin: false },
+  { id: 'Materiales' as EntidadTab, label: 'Materiales', singular: 'Material', icono: Package, soloAdmin: false },
+  { id: 'Tecnicos' as EntidadTab, label: 'Técnicos', singular: 'Técnico', icono: Users, soloAdmin: false },
+  { id: 'Usuarios' as EntidadTab, label: 'Usuarios', singular: 'Usuario', icono: ShieldCheck, soloAdmin: true },
+  { id: 'Auditoria' as EntidadTab, label: 'Auditoría Sistema', singular: 'Evento', icono: History, soloAdmin: true },
 ]
 
 const teleopsStore = useTeleOpsStore()
 const authStore = useAuthStore()
+const tabsVisibles = computed(() => tabs.filter(t => !t.soloAdmin || authStore.can('admin')))
 const tabActiva = ref<EntidadTab>('Clientes')
 const busqueda = ref('')
 const mostrarSoloActivos = ref(true)
@@ -326,7 +334,7 @@ const tabConfigActual = computed(() => {
 })
 
 // Mock inicial enriquecido con el catálogo canónico de producción
-const catalogoMock = ref<Record<EntidadTab, any[]>>({
+const catalogoMock = ref<Partial<Record<EntidadTab, any[]>>>({
   Clientes: [
     { id: 'CLI-0001', codigo: 'CLI-0001', nombre: 'OSNALDER ARTURO', municipio: 'BARBOSA', zona: 'BARBOSA', telefono: '3109876543', direccion: 'Cra 5 # 10-20', atributo: 'RADIOENLACE', activo: true },
     { id: 'CLI-0002', codigo: 'CLI-0002', nombre: 'DIEGO ADRIEL GALVIS HERNANDEZ', municipio: 'CIMITARRA', zona: 'CIMITARRA', telefono: '3158765432', direccion: 'Sector Comercio Cimitarra', atributo: 'RADIOENLACE', activo: true },

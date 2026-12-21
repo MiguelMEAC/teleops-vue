@@ -244,4 +244,17 @@ export class GasApiAdapter implements ApiClient {
   async guardarConfigAlertasBodega(payload: { alertasActivas: boolean; rolesDestino?: string; destinatariosAlerta?: string }) {
     return this.callGas<{ ok: boolean }>('bodega', 'guardarConfigNotificacionesBodega', payload)
   }
+
+  // --- M5A: PARIDAD EN GAS ---
+  async getTicketDetalle(ticketId: string) {
+    return this.callGas<{ ok: boolean; ticket: any; asignaciones: any[]; cambios: any[] }>('tickets', 'detalleTicket', { ticketId })
+  }
+
+  async getBitacoraDespacho(filtros: { limite?: number; evento?: string; desde?: string; hasta?: string } = {}) {
+    return this.callGas<{ ok: boolean; total: number; eventos: any[] }>('programacion', 'listarProgramacion', filtros)
+  }
+
+  async subirEvidenciaTicket(ticketId: string, payload: { nombre: string; mime: string; base64: string }) {
+    return this.callGas<{ ok: boolean; url: string; bytes: number; mime: string; evidencias_url?: string }>('tickets', 'subsanarEvidenciasTicket', { ticketId, evidencias: [payload] })
+  }
 }

@@ -11,6 +11,9 @@
             <span class="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase bg-orange-50 text-[#FF5E14] border border-orange-200">
               OCA TICS • 5 GHz NOC
             </span>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+              {{ torresDisponibles.length }} torres · {{ totalRadiosGlobal }} radios
+            </span>
             <h1 class="text-base sm:text-lg font-bold font-['Space_Grotesk',sans-serif] text-slate-900 tracking-tight">
               Torre: <span class="text-sky-700 font-mono">{{ torreSeleccionada }}</span>
             </h1>
@@ -523,22 +526,14 @@ const filtroActivo = ref<'TODOS' | 'ROJO' | 'NARANJA' | 'VERDE'>('TODOS')
 const zoomBanda = ref('TODAS')
 const espectroMaximizada = ref(false)
 
-const torresDisponibles = [
-  'TORRE PLAYON',
-  'TORRE CURITI',
-  'TORRE PORTUGAL',
-  'TORRE POZO NUTRIAS',
-  'SAN VICENTE',
-  'ANDES',
-  'TORRE SAN PEDRO',
-  'LEBRIJA',
-  'ARMAS',
-  'SABANA GRANDE'
-]
+const torresDisponibles = ref<Array<{ nombre: string; total_radios: number }>>([])
+const totalRadiosGlobal = computed(() => torresDisponibles.value.reduce((acc, t) => acc + Number(t.total_radios || 0), 0))
 
 const torresFiltradas = computed(() => {
-  if (!busquedaTorre.value) return torresDisponibles
-  return torresDisponibles.filter(t => t.toLowerCase().includes(busquedaTorre.value.toLowerCase()))
+  const q = busquedaTorre.value.trim().toLowerCase()
+  const nombres = torresDisponibles.value.map(t => t.nombre)
+  if (!q) return nombres
+  return nombres.filter(t => t.toLowerCase().includes(q))
 })
 
 function seleccionarTorre(t: string) {
@@ -779,7 +774,28 @@ async function conmutarActivo(radio: RadioRF) {
   }
 }
 
-onMounted(() => {
-  cargarDatos()
+async function cargarTorresReales() {
+  try {
+    const res = await api.getTorresRF()
+    if (res?.ok && Array.isArray(res.torres) && res.torres.length > 0) {
+      torresDisponibles.value = res.torres.map(t => ({
+        nombre: String(t.nombre || ''),
+        total_radios: Number(t.total_radios || 0)
+      }))
+      const existe = torresDisponibles.value.some(t => t.nombre.toUpperCase() === torreSeleccionada.value.toUpperCase())
+      if (!existe && torresDisponibles.value[0]) {
+        torreSeleccionada.value = torresDisponibles.value[0].nombre
+        busquedaTorre.value = torresDisponibles.value[0].nombre
+      }
+    }
+  } catch (err) {
+    console.error('Error al cargar torres RF:', err)
+  }
+}
+
+onMounted(async () => {
+  await cargarTorresReales()
+  await cargarDatos()
+  window.addEventListener('teleops:refrescar', cargarTorresReales)
 })
 </script>

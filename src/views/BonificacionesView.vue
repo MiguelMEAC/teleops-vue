@@ -16,16 +16,16 @@
       </div>
 
       <div class="flex items-center gap-2 flex-wrap shrink-0 self-end sm:self-auto">
-        <div class="inline-flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200 text-xs">
+        <div class="inline-flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200 text-xs flex-wrap">
           <button
-            v-for="pr in (['historico', 'este_mes', '15_dias'] as const)"
-            :key="pr"
+            v-for="pr in presetsLista"
+            :key="pr.id"
             type="button"
-            @click="aplicarPreset(pr)"
+            @click="aplicarPreset(pr.id)"
             class="px-2.5 py-1 rounded-lg font-semibold transition-all cursor-pointer"
-            :class="presetActivo === pr ? 'bg-white text-[#0B132B] shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
+            :class="presetActivo === pr.id ? 'bg-white text-[#0B132B] shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
           >
-            {{ pr === 'historico' ? 'Histórico' : pr === 'este_mes' ? 'Este Mes' : '15 Días' }}
+            {{ pr.label }}
           </button>
         </div>
         <button
@@ -40,13 +40,30 @@
       </div>
     </div>
 
-    <!-- 2. BANNER REGLA #7 DE BONIFICACIONES -->
-    <div class="bg-emerald-50 border border-emerald-200 border-l-4 border-l-emerald-500 p-3 rounded-2xl flex items-center justify-between text-xs font-medium text-emerald-900 shadow-2xs">
+    <!-- 2. BANNER REGLA #7 Y KPI COP -->
+    <div class="bg-emerald-50 border border-emerald-200 border-l-4 border-l-emerald-500 p-3 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs font-medium text-emerald-900 shadow-2xs">
       <div class="flex items-center gap-2">
         <Award class="w-4 h-4 text-emerald-600 shrink-0" />
         <span>
-          <strong>Criterio Canónico:</strong> Se acumulan los puntos de órdenes en estado <strong>Cerrado</strong> validadas por Auditoría.
-          <em class="ml-1 text-emerald-700 font-mono">(Regla #7: tickets internos o garantías con 0 pts quedan excluidos)</em>.
+          <strong>Meta Mensual ({{ BONIF_META_PUNTOS }} pts):</strong> Base <strong>$200.000 COP</strong> + <strong>$40.000/pt extra</strong>.
+          <em class="ml-1 text-emerald-700 font-mono">(Regla #7: 0 pts excluidos)</em>.
+        </span>
+      </div>
+      <div class="flex items-center gap-2 flex-wrap font-mono text-[11px] shrink-0">
+        <span class="px-2.5 py-1 rounded-lg bg-white border border-emerald-200 font-bold text-emerald-900">
+          Total: {{ totalPuntosPeriodo.toFixed(1) }} pts
+        </span>
+        <span class="px-2.5 py-1 rounded-lg bg-emerald-700 text-white font-bold">
+          {{ esCorteMensualActivo ? formatearCOP(totalBonificacionCop) : 'COP aplica en corte mensual' }}
+        </span>
+        <span
+          v-if="comparativoMesAnterior !== null"
+          class="px-2 py-1 rounded-lg border font-bold"
+          :class="comparativoMesAnterior.delta >= 0 ? 'bg-sky-50 text-sky-800 border-sky-200' : 'bg-amber-50 text-amber-800 border-amber-200'"
+          title="Comparativo de puntos vs mes anterior"
+        >
+          vs Mes Ant: {{ comparativoMesAnterior.delta >= 0 ? '+' : '' }}{{ comparativoMesAnterior.delta.toFixed(1) }} pts
+          <template v-if="comparativoMesAnterior.pct !== null">({{ comparativoMesAnterior.pct >= 0 ? '+' : '' }}{{ comparativoMesAnterior.pct }}%)</template>
         </span>
       </div>
     </div>
@@ -153,7 +170,8 @@
               <th class="px-4 py-2.5">Técnico Responsable</th>
               <th class="px-4 py-2.5">Zona</th>
               <th class="px-4 py-2.5 text-center">Tickets Cerrados</th>
-              <th class="px-4 py-2.5 text-center">Puntos Acumulados</th>
+              <th class="px-4 py-2.5 text-center">Puntos / Meta {{ BONIF_META_PUNTOS }}</th>
+              <th class="px-4 py-2.5 text-right">Bonificación COP</th>
               <th class="px-4 py-2.5 text-center">Promedio Pts/Tk</th>
               <th class="px-4 py-2.5 text-center">Estado Liquidación</th>
             </tr>
@@ -171,9 +189,21 @@
               <td class="px-4 py-3 text-slate-600">{{ r.zona }}</td>
               <td class="px-4 py-3 text-center text-slate-800 font-semibold">{{ r.cerrados }}</td>
               <td class="px-4 py-3 text-center">
-                <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                  {{ r.puntos }} pts
-                </span>
+                <div class="inline-flex flex-col items-center gap-1 min-w-[96px]">
+                  <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    {{ r.puntos }} pts
+                  </span>
+                  <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                    <div
+                      class="h-full rounded-full transition-all"
+                      :class="r.bonificacion.calificaBonificacion ? 'bg-emerald-500' : 'bg-sky-400'"
+                      :style="{ width: `${r.bonificacion.porcentajeMeta}%` }"
+                    ></div>
+                  </div>
+                </div>
+              </td>
+              <td class="px-4 py-3 text-right font-bold" :class="r.bonificacion.totalBonificacionCop > 0 ? 'text-emerald-700' : 'text-slate-400'">
+                {{ r.bonificacion.totalBonificacionCop > 0 ? formatearCOP(r.bonificacion.totalBonificacionCop) : (esCorteMensualActivo ? '$ 0' : '—') }}
               </td>
               <td class="px-4 py-3 text-center text-slate-500">
                 {{ r.cerrados > 0 ? (r.puntos / r.cerrados).toFixed(1) : '0.0' }}
@@ -181,9 +211,9 @@
               <td class="px-4 py-3 text-center">
                 <span
                   class="px-2 py-0.5 rounded-full text-[10px] font-bold"
-                  :class="r.puntos > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500'"
+                  :class="r.bonificacion.calificaBonificacion ? 'bg-emerald-100 text-emerald-800' : r.puntos > 0 ? 'bg-sky-100 text-sky-800' : 'bg-slate-100 text-slate-500'"
                 >
-                  {{ r.puntos > 0 ? 'Con Bonificación' : 'Sin Actividad' }}
+                  {{ r.bonificacion.calificaBonificacion ? 'Meta Cumplida' : r.puntos > 0 ? `${r.bonificacion.porcentajeMeta}% Meta` : 'Sin Actividad' }}
                 </span>
               </td>
             </tr>
@@ -242,25 +272,60 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { Award, Download } from 'lucide-vue-next'
 import { api } from '@/services/api'
 import { useTeleOpsStore } from '@/stores/teleopsStore'
+import {
+  BONIF_META_PUNTOS,
+  calcularBonificacionCOP,
+  esPeriodoMensualBonificacion,
+  formatearCOP,
+  obtenerRangoPresetBonificacion,
+  type PresetBonificacion
+} from '@/utils/bonificaciones'
 
 const teleopsStore = useTeleOpsStore()
 const busqueda = ref('')
 const soloConPuntos = ref(false)
-const presetActivo = ref<'historico' | 'este_mes' | '15_dias'>('historico')
+const presetActivo = ref<PresetBonificacion>('este_mes')
+const rangoActivo = ref({ desde: '', hasta: '' })
+const puntosMesAnterior = ref<number | null>(null)
 const tecnicoDetalle = ref<any>(null)
 
-const ranking = ref<Array<Record<string, any>>>([
-  { id: '1', nombre: 'DELBER EDILIO PARDO CORTE', zona: 'BARBOSA', cuadrilla: 'Cuadrilla Barbosa Norte', cerrados: 9, puntos: 14, items: [] },
-  { id: '2', nombre: 'ALFER MAURICIO GONZALEZ B', zona: 'BUCARAMANGA', cuadrilla: 'Cuadrilla Metropolitana', cerrados: 7, puntos: 11, items: [] },
-  { id: '3', nombre: 'DEYVIS ALONSO CHACON GUAI', zona: 'BARBOSA', cuadrilla: 'Cuadrilla Barbosa Centro', cerrados: 6, puntos: 9, items: [] },
-  { id: '4', nombre: 'MAICOL PINZON HIGUITA', zona: 'CIMITARRA', cuadrilla: 'Cuadrilla Cimitarra', cerrados: 4, puntos: 6, items: [] },
-  { id: '5', nombre: 'CARLOS ANDRES MENDOZA', zona: 'PLAYON', cuadrilla: 'Cuadrilla El Playón', cerrados: 3, puntos: 4, items: [] }
-])
+const presetsLista: Array<{ id: PresetBonificacion; label: string }> = [
+  { id: 'este_mes', label: 'Este Mes' },
+  { id: 'mes_anterior', label: 'Mes Anterior' },
+  { id: '15_dias', label: '15 Días' },
+  { id: 'ano_actual', label: 'Año Actual' },
+  { id: 'historico', label: 'Histórico' }
+]
 
-const totalConPuntos = computed(() => ranking.value.filter(r => Number(r.puntos || 0) > 0).length)
+const ranking = ref<Array<Record<string, any>>>([])
+
+const esCorteMensualActivo = computed(() =>
+  esPeriodoMensualBonificacion(rangoActivo.value.desde, rangoActivo.value.hasta)
+)
+
+const rankingConCop = computed(() =>
+  ranking.value.map(r => ({
+    ...r,
+    bonificacion: calcularBonificacionCOP(Number(r.puntos || 0), esCorteMensualActivo.value)
+  }))
+)
+
+const totalConPuntos = computed(() => rankingConCop.value.filter(r => Number(r.puntos || 0) > 0).length)
+const totalPuntosPeriodo = computed(() => rankingConCop.value.reduce((acc, r) => acc + Number(r.puntos || 0), 0))
+const totalBonificacionCop = computed(() =>
+  rankingConCop.value.reduce((acc, r) => acc + r.bonificacion.totalBonificacionCop, 0)
+)
+const comparativoMesAnterior = computed(() => {
+  if (presetActivo.value !== 'este_mes' || puntosMesAnterior.value === null) return null
+  const delta = Math.round((totalPuntosPeriodo.value - puntosMesAnterior.value) * 10) / 10
+  const pct = puntosMesAnterior.value > 0
+    ? Math.round((delta / puntosMesAnterior.value) * 100)
+    : null
+  return { delta, pct }
+})
 
 const rankingFiltrado = computed(() => {
-  let lista = ranking.value
+  let lista = rankingConCop.value
   if (soloConPuntos.value) lista = lista.filter(r => Number(r.puntos || 0) > 0)
   if (!busqueda.value) return lista
   const q = busqueda.value.toLowerCase()
@@ -268,13 +333,14 @@ const rankingFiltrado = computed(() => {
 })
 
 async function cargarBonificaciones(desde = '', hasta = '') {
+  rangoActivo.value = { desde, hasta }
   const cacheKey = `bonificaciones:${desde}:${hasta}`
   const cached = teleopsStore.getDomain<Array<Record<string, any>>>(cacheKey)
   if (Array.isArray(cached) && cached.length > 0) {
     ranking.value = cached
   }
   try {
-    const mes = desde && hasta && desde.slice(0, 7) === hasta.slice(0, 7) ? desde.slice(0, 7) : undefined
+    const mes = esPeriodoMensualBonificacion(desde, hasta) ? desde.slice(0, 7) : undefined
     const data = await api.getBonificaciones({ mes, desde: desde || undefined, hasta: hasta || undefined })
     if (data?.ok && Array.isArray(data.ranking)) {
       const normalizado = data.ranking.map((r: any) => ({
@@ -293,18 +359,29 @@ async function cargarBonificaciones(desde = '', hasta = '') {
   }
 }
 
-function aplicarPreset(preset: 'historico' | 'este_mes' | '15_dias') {
-  presetActivo.value = preset
-  if (preset === 'historico') {
-    cargarBonificaciones()
-    return
+async function cargarComparativoMesAnterior() {
+  const prev = obtenerRangoPresetBonificacion('mes_anterior')
+  try {
+    const data = await api.getBonificaciones({ mes: prev.mes, desde: prev.desde, hasta: prev.hasta })
+    if (data?.ok && Array.isArray(data.ranking)) {
+      puntosMesAnterior.value = data.ranking.reduce((acc: number, r: any) => acc + Number(r.puntos || 0), 0)
+    } else {
+      puntosMesAnterior.value = null
+    }
+  } catch {
+    puntosMesAnterior.value = null
   }
-  const hoy = new Date()
-  const hasta = hoy.toISOString().slice(0, 10)
-  const ini = preset === 'este_mes'
-    ? `${hasta.slice(0, 7)}-01`
-    : new Date(hoy.getTime() - 15 * 86400000).toISOString().slice(0, 10)
-  cargarBonificaciones(ini, hasta)
+}
+
+function aplicarPreset(preset: PresetBonificacion) {
+  presetActivo.value = preset
+  const r = obtenerRangoPresetBonificacion(preset)
+  cargarBonificaciones(r.desde, r.hasta)
+  if (preset === 'este_mes') {
+    cargarComparativoMesAnterior()
+  } else {
+    puntosMesAnterior.value = null
+  }
 }
 
 async function abrirDetalle(row: any) {
@@ -335,13 +412,14 @@ async function abrirDetalle(row: any) {
 }
 
 function exportarCSV() {
-  const cols = ['Puesto', 'Tecnico', 'Zona', 'Tickets_Cerrados', 'Puntos_Acumulados', 'Promedio']
+  const cols = ['Puesto', 'Tecnico', 'Zona', 'Tickets_Cerrados', 'Puntos_Acumulados', 'Bonificacion_COP', 'Promedio']
   const rows = rankingFiltrado.value.map((r, idx) => [
     idx + 1,
     `"${String(r.nombre || '').replace(/"/g, '""')}"`,
     `"${String(r.zona || '').replace(/"/g, '""')}"`,
     r.cerrados || 0,
     r.puntos || 0,
+    r.bonificacion?.totalBonificacionCop || 0,
     r.cerrados > 0 ? (r.puntos / r.cerrados).toFixed(2) : '0.00'
   ].join(','))
   const csv = [cols.join(','), ...rows].join('\n')
@@ -358,7 +436,7 @@ function exportarCSV() {
 
 const onRefrescar = () => aplicarPreset(presetActivo.value)
 onMounted(() => {
-  cargarBonificaciones()
+  aplicarPreset(presetActivo.value)
   window.addEventListener('teleops:refrescar', onRefrescar)
 })
 onUnmounted(() => {
