@@ -1,5 +1,9 @@
 <template>
-  <div class="min-h-screen bg-[#f4f6f9] flex flex-col font-sans">
+  <div v-if="verificandoSesion" class="min-h-screen bg-[#0B132B] flex items-center justify-center text-white text-sm font-semibold">
+    Verificando sesión...
+  </div>
+  <LoginView v-else-if="!authStore.autenticado" @autenticado="alIniciarSesion" />
+  <div v-else class="min-h-screen bg-[#f4f6f9] flex flex-col font-sans">
     <!-- Sidebar Navegación -->
     <Sidebar />
 
@@ -96,13 +100,15 @@
 import { ref, computed, defineAsyncComponent, onMounted, onUnmounted } from 'vue'
 import Sidebar from '@/components/layout/Sidebar.vue'
 import Header from '@/components/layout/Header.vue'
+import LoginView from '@/components/LoginView.vue'
 import ModalFrecuenciasRF from '@/components/modals/ModalFrecuenciasRF.vue'
 import { useNavigationStore } from '@/stores/navigation'
-import { useAuthStore, puedeAccederModulo } from '@/stores/auth'
+import { useAuthStore, puedeAccederModulo, vistaDefaultPorRol } from '@/stores/auth'
 import type { ModuloId } from '@/types'
 
 const navStore = useNavigationStore()
 const authStore = useAuthStore()
+const verificandoSesion = ref(true)
 const toastVisible = ref(false)
 const toastMensaje = ref('')
 let toastTimer: ReturnType<typeof setTimeout> | null = null
@@ -119,11 +125,31 @@ function mostrarToastGlobal(ev: Event) {
   }, 2800)
 }
 
-onMounted(() => {
+function alIniciarSesion() {
+  const defMod = vistaDefaultPorRol(authStore.usuario.rol)
+  navStore.navegarA(defMod)
+}
+
+function manejarNoAutorizado() {
+  toastMensaje.value = 'Sesión expirada. Inicia sesión nuevamente.'
+  toastVisible.value = true
+}
+
+onMounted(async () => {
   window.addEventListener('teleops:toast', mostrarToastGlobal)
+  window.addEventListener('teleops:unauthorized', manejarNoAutorizado)
+  try {
+    const ok = await authStore.restoreSession()
+    if (ok && !puedeAccederModulo(authStore.usuario.rol, navStore.moduloActivo)) {
+      navStore.navegarA(vistaDefaultPorRol(authStore.usuario.rol))
+    }
+  } finally {
+    verificandoSesion.value = false
+  }
 })
 onUnmounted(() => {
   window.removeEventListener('teleops:toast', mostrarToastGlobal)
+  window.removeEventListener('teleops:unauthorized', manejarNoAutorizado)
   if (toastTimer) clearTimeout(toastTimer)
 })
 

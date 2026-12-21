@@ -232,6 +232,12 @@ const badges = ref({
 })
 
 function puedeVer(modulo: ModuloId): boolean {
+  if (modulo === 'auditoria') return authStore.can('auditar')
+  if (modulo === 'programacion') return authStore.can('programar')
+  if (modulo === 'flota') return authStore.can('flota')
+  if (modulo === 'bonificaciones') return authStore.can('reportes')
+  if (modulo === 'frecuencias') return authStore.can('frecuencias')
+  if (modulo === 'bodega') return authStore.can('bodega')
   return puedeAccederModulo(authStore.usuario.rol, modulo)
 }
 

@@ -39,10 +39,11 @@
       <!-- Prioridad, Tipo Entidad y Frecuencias -->
       <div class="flex items-center gap-1.5">
         <span 
-          class="inline-flex px-1.5 py-0.2 rounded-full font-data-mono text-[10px] border"
-          :class="prioClass"
+          class="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full font-data-mono text-[10px] border"
+          :class="prioInfo.clases"
         >
-          {{ ticket.prioridad }}
+          <span class="w-1.5 h-1.5 rounded-full" :class="prioInfo.punto"></span>
+          {{ prioInfo.etiqueta }}
         </span>
 
         <span class="font-data-mono text-[9px] text-slate-400 bg-slate-100 px-1.5 py-0.2 rounded uppercase">
@@ -182,10 +183,10 @@
       <!-- Badge de Estado -->
       <span 
         class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border whitespace-nowrap"
-        :class="badgeClase"
+        :class="estadoBadge.clases"
       >
-        <span class="w-1.5 h-1.5 rounded-full" :class="dotClase"></span>
-        {{ ticket.estado }}
+        <span class="w-1.5 h-1.5 rounded-full" :class="estadoBadge.punto"></span>
+        {{ estadoBadge.etiqueta }}
       </span>
 
       <!-- Botón de Acción según Contexto -->
@@ -249,6 +250,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { Ticket } from '@/types'
+import { obtenerBadgeEstado, normalizarPrioridad } from '@/utils/ticketDisplay'
 
 const props = withDefaults(defineProps<{
   ticket: Ticket
@@ -271,13 +273,8 @@ const glowClass = computed(() => {
   return 'border-l-4 border-l-slate-300'
 })
 
-const prioClass = computed(() => {
-  if (props.ticket.prioridad === 'Crítica' || props.ticket.prioridad === 'Alta') {
-    return 'bg-rose-50 text-rose-800 border-rose-200 font-bold'
-  }
-  if (props.ticket.prioridad === 'Media') return 'bg-amber-50 text-amber-800 border-amber-200 font-semibold'
-  return 'bg-[#e7eeff] text-[#45464d] border-[#c6c6ce]/40'
-})
+const prioInfo = computed(() => normalizarPrioridad(props.ticket.prioridad))
+const estadoBadge = computed(() => obtenerBadgeEstado(props.ticket.estado))
 
 const tipoEntidadCorto = computed(() => {
   const t = props.ticket.tipo_servicio
@@ -291,24 +288,6 @@ const esRetiroBodega = computed(() => {
   const proc = (props.ticket.procedimiento || '').toUpperCase()
   const act = (props.ticket.actividad || '').toUpperCase()
   return proc.includes('RETIRO BODEGA') || act.includes('DESINSTALAC')
-})
-
-const badgeClase = computed(() => {
-  const est = (props.ticket.estado || '').toUpperCase()
-  if (est === 'PROGRAMADO') return 'bg-sky-50 text-sky-800 border-sky-200'
-  if (est === 'PENDIENTE' || est === 'ASIGNADO') return 'bg-amber-50 text-amber-700 border-amber-200'
-  if (est === 'AUDITAR' || est === 'AUDITORÍA') return 'bg-amber-50 text-amber-800 border-amber-200'
-  if (est === 'CERRADO') return 'bg-emerald-50 text-emerald-700 border-emerald-200'
-  return 'bg-slate-50 text-slate-700 border-slate-200'
-})
-
-const dotClase = computed(() => {
-  const est = (props.ticket.estado || '').toUpperCase()
-  if (est === 'PROGRAMADO') return 'bg-sky-600 animate-pulse'
-  if (est === 'PENDIENTE' || est === 'ASIGNADO') return 'bg-amber-500 animate-pulse'
-  if (est === 'AUDITAR' || est === 'AUDITORÍA') return 'bg-amber-600 animate-pulse'
-  if (est === 'CERRADO') return 'bg-emerald-500'
-  return 'bg-slate-400'
 })
 
 const coordsSeguro = computed<{ lat: number; lng: number } | null>(() => {

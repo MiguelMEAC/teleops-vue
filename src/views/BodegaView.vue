@@ -469,21 +469,43 @@
           Configuración de roles y correos que reciben notificación instantánea ante faltantes de material.
         </p>
 
-        <div class="space-y-2 text-xs">
-          <label class="flex items-center gap-2 p-2 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer">
-            <input type="checkbox" checked class="rounded text-brand-orange accent-brand-orange" />
-            <span class="font-semibold text-slate-800">Jefe de Soporte & Coordinador NOC</span>
+        <div class="space-y-3 text-xs">
+          <label class="flex items-center gap-2 p-2.5 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer">
+            <input
+              v-model="alertasFaltaActivas"
+              type="checkbox"
+              :disabled="!authStore.can('admin')"
+              class="rounded text-brand-orange accent-brand-orange"
+            />
+            <span class="font-semibold text-slate-800">Activar alertas automáticas por falta de material</span>
           </label>
-          <label class="flex items-center gap-2 p-2 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer">
-            <input type="checkbox" checked class="rounded text-brand-orange accent-brand-orange" />
-            <span class="font-semibold text-slate-800">Encargado de Bodega Principal</span>
-          </label>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">Roles destinatarios (separados por coma)</label>
+            <input
+              v-model.trim="rolesAlertaBodega"
+              type="text"
+              :disabled="!authStore.can('admin')"
+              placeholder="ADMIN,PROGRAMACION,JEFE_SOPORTE"
+              class="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs disabled:bg-slate-100"
+            />
+          </div>
+          <p v-if="!authStore.can('admin')" class="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+            Solo el rol Administrador puede modificar esta configuración.
+          </p>
         </div>
 
-        <div class="flex justify-end pt-2 border-t border-slate-100">
-          <button 
-            type="button" 
+        <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+          <button
+            type="button"
             @click="mostrarModalDestinatarios = false"
+            class="px-3.5 py-2 bg-slate-100 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-200"
+          >
+            Cerrar
+          </button>
+          <button
+            v-if="authStore.can('admin')"
+            type="button"
+            @click="guardarConfigAlertasBodega"
             class="px-4 py-2 bg-slate-900 text-white rounded-xl text-xs font-bold hover:bg-slate-800"
           >
             Guardar Configuración
@@ -498,6 +520,8 @@
 import { ref, computed, onMounted } from 'vue'
 import { api } from '@/services/api'
 import { useTeleOpsStore } from '@/stores/teleopsStore'
+import { useAuthStore } from '@/stores/auth'
+import { formatearEstadoLegible } from '@/utils/ticketDisplay'
 import { 
   Package, 
   BellRing, 
@@ -670,7 +694,8 @@ async function confirmarReporteFalta() {
       }
     })
     if (data?.exito || data?.ok) {
-      window.dispatchEvent(new CustomEvent('teleops:toast', { detail: { mensaje: 'Falta de material reportada. El ticket pasó a PENDIENTE_REPROGRAMACION.' } }))
+      teleopsStore.invalidateAfterMutation('bodega')
+      window.dispatchEvent(new CustomEvent('teleops:toast', { detail: { mensaje: `Falta de material reportada. El ticket pasó a ${formatearEstadoLegible('PENDIENTE_REPROGRAMACION')}.` } }))
       ticketParaReporte.value = null
       materialesFaltantesSeleccionados.value = []
       await cargarDespachos()
@@ -680,7 +705,36 @@ async function confirmarReporteFalta() {
   }
 }
 
+const authStore = useAuthStore()
+const alertasFaltaActivas = ref(true)
+const rolesAlertaBodega = ref('ADMIN,PROGRAMACION,JEFE_SOPORTE')
+
+async function cargarConfigAlertasBodega() {
+  try {
+    const cfg = await api.getConfigAlertasBodega()
+    if (cfg?.ok) {
+      alertasFaltaActivas.value = !!cfg.alertasActivas
+      rolesAlertaBodega.value = cfg.rolesDestino || 'ADMIN,PROGRAMACION,JEFE_SOPORTE'
+    }
+  } catch {}
+}
+
+async function guardarConfigAlertasBodega() {
+  if (!authStore.can('admin')) return
+  try {
+    await api.guardarConfigAlertasBodega({
+      alertasActivas: alertasFaltaActivas.value,
+      rolesDestino: rolesAlertaBodega.value,
+    })
+    mostrarModalDestinatarios.value = false
+    window.dispatchEvent(new CustomEvent('teleops:toast', { detail: { mensaje: 'Configuración de alertas de bodega guardada.' } }))
+  } catch (err: any) {
+    window.dispatchEvent(new CustomEvent('teleops:toast', { detail: { mensaje: err?.message || 'Error al guardar configuración' } }))
+  }
+}
+
 onMounted(() => {
   cargarDespachos()
+  cargarConfigAlertasBodega()
 })
 </script>

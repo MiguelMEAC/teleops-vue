@@ -427,6 +427,8 @@
 import { ref, computed, onMounted } from 'vue'
 import { api } from '@/services/api'
 import { useTeleOpsStore } from '@/stores/teleopsStore'
+import { useAuthStore } from '@/stores/auth'
+import { formatearEstadoLegible } from '@/utils/ticketDisplay'
 import type { Ticket } from '@/types'
 import { useNavigationStore } from '@/stores/navigation'
 import TicketCard from '@/components/tickets/TicketCard.vue'
@@ -585,34 +587,52 @@ function abrirFrecuencias(torre?: string) {
 }
 
 async function aprobarTicket(id: string) {
+  const authStore = useAuthStore()
+  if (!authStore.can('aprobarAuditoria')) {
+    window.dispatchEvent(new CustomEvent('teleops:toast', { detail: { mensaje: 'Sin permiso para aprobar en Auditoría.' } }))
+    return
+  }
   const t = tickets.value.find(item => item.ticket_id === id)
   const prevEstado = t ? t.estado : 'Auditar'
   if (t) t.estado = 'Cerrado'
   seleccionados.value.delete(id)
   try {
     await teleopsStore.optimisticMutate({
-      fn: () => api.cerrarTicket(id),
+      fn: () => api.aprobarTicket(id, { puntos: t?.puntos }),
       ticketId: id,
       patch: { estado: 'Cerrado' },
       onRollback: () => { if (t) t.estado = prevEstado }
     })
+    teleopsStore.invalidateAfterMutation('tickets')
   } catch (err) {
     console.error('Error aprobando ticket:', err)
   }
 }
 
 async function rechazarTicket(id: string) {
+  const authStore = useAuthStore()
+  if (!authStore.can('rechazarAuditoria')) {
+    window.dispatchEvent(new CustomEvent('teleops:toast', { detail: { mensaje: 'Sin permiso para rechazar en Auditoría.' } }))
+    return
+  }
+  const esDocumental = window.confirm('¿Tipo de rechazo?\nAceptar = DOCUMENTAL (En Revisión Soporte)\nCancelar = TERRENO (Pendiente de Reprogramación)')
+  const tipoRechazo = esDocumental ? 'DOCUMENTAL' : 'TERRENO'
+  const estadoDestino = esDocumental ? 'REVISOR_SOPORTE' : 'PENDIENTE_REPROGRAMACION'
+  const motivo = window.prompt(`Motivo de rechazo (${tipoRechazo}):`) || 'Devuelto desde Auditoría'
+
   const t = tickets.value.find(item => item.ticket_id === id)
   const prevEstado = t ? t.estado : 'Auditar'
-  if (t) t.estado = 'Pendiente'
+  if (t) t.estado = estadoDestino
   seleccionados.value.delete(id)
   try {
     await teleopsStore.optimisticMutate({
-      fn: () => api.rechazarTicket(id, 'Devuelto desde Auditoría'),
+      fn: () => api.rechazarTicketDetallado(id, { tipoRechazo, motivo }),
       ticketId: id,
-      patch: { estado: 'Pendiente' },
+      patch: { estado: estadoDestino },
       onRollback: () => { if (t) t.estado = prevEstado }
     })
+    teleopsStore.invalidateAfterMutation('tickets')
+    window.dispatchEvent(new CustomEvent('teleops:toast', { detail: { mensaje: `Orden devuelta a ${formatearEstadoLegible(estadoDestino)}.` } }))
   } catch (err) {
     console.error('Error rechazando ticket:', err)
   }

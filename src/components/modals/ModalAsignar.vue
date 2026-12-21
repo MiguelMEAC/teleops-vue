@@ -13,10 +13,23 @@
               <Calendar class="w-4 h-4" />
             </div>
             <div>
-              <div class="flex items-center gap-1.5">
+              <div class="flex items-center gap-1.5 flex-wrap">
                 <span class="font-mono text-xs font-bold text-slate-900">{{ ticket.numero_ticket }}</span>
                 <span class="px-1.5 py-0.2 rounded font-mono text-[9px] font-bold uppercase bg-slate-100 text-slate-500">
                   {{ ticket.tipo_servicio }}
+                </span>
+                <span
+                  class="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full text-[9px] border"
+                  :class="normalizarPrioridad(ticket.prioridad).clases"
+                >
+                  <span class="w-1.5 h-1.5 rounded-full" :class="normalizarPrioridad(ticket.prioridad).punto"></span>
+                  {{ normalizarPrioridad(ticket.prioridad).etiqueta }}
+                </span>
+                <span
+                  class="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full text-[9px] border font-semibold"
+                  :class="obtenerBadgeEstado(ticket.estado).clases"
+                >
+                  {{ obtenerBadgeEstado(ticket.estado).etiqueta }}
                 </span>
               </div>
               <h3 class="text-xs text-slate-500 truncate max-w-[280px]">{{ ticket.cliente_nombre }}</h3>
@@ -136,6 +149,7 @@
 <script setup lang="ts">
 import { ref, watch, onMounted } from 'vue'
 import { api } from '@/services/api'
+import { normalizarPrioridad, obtenerBadgeEstado } from '@/utils/ticketDisplay'
 import type { Ticket, Tecnico } from '@/types'
 import { Calendar, Check } from 'lucide-vue-next'
 

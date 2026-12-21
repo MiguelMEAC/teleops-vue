@@ -16,19 +16,21 @@
               <div class="flex items-center gap-2 flex-wrap">
                 <span class="font-mono text-base font-bold text-slate-900">{{ ticket.numero_ticket }}</span>
                 <span
-                  class="px-2 py-0.5 rounded-full font-mono text-[10px] font-bold uppercase"
-                  :class="prioClass"
+                  class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-mono text-[10px] border"
+                  :class="prioInfo.clases"
                 >
-                  {{ ticket.prioridad }}
+                  <span class="w-1.5 h-1.5 rounded-full" :class="prioInfo.punto"></span>
+                  {{ prioInfo.etiqueta }}
                 </span>
                 <span class="px-2 py-0.5 rounded font-mono text-[10px] font-bold uppercase bg-slate-100 text-slate-600">
                   {{ ticket.tipo_servicio }}
                 </span>
                 <span
-                  class="px-2.5 py-0.5 rounded-full font-mono text-[10px] font-bold"
-                  :class="estadoClass"
+                  class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-mono text-[10px] font-bold border"
+                  :class="estadoBadge.clases"
                 >
-                  ● {{ ticket.estado }}
+                  <span class="w-1.5 h-1.5 rounded-full" :class="estadoBadge.punto"></span>
+                  {{ estadoBadge.etiqueta }}
                 </span>
               </div>
               <h3 class="text-xs font-semibold text-slate-600 truncate max-w-md mt-0.5">
@@ -226,49 +228,84 @@
             Cerrar Ficha
           </button>
 
-          <div class="flex items-center gap-2">
-            <!-- Botón Programar si está Creado / Pendiente -->
+          <div class="flex items-center gap-2 flex-wrap justify-end">
+            <!-- Programar / Reprogramar -->
             <button
-              v-if="ticket.estado === 'Creado' || ticket.estado === 'Pendiente'"
+              v-if="authStore.can('programar') && ['Creado', 'Pendiente', 'POSPONER', 'EN_ESPERA', 'PENDIENTE_REPROGRAMACION'].includes(ticket.estado)"
               type="button"
               @click="$emit('programar', ticket)"
-              class="px-4 py-2 rounded-xl bg-[#0B132B] hover:bg-[#1B284F] text-white font-bold text-xs cursor-pointer transition-all shadow-xs flex items-center gap-1.5 whitespace-nowrap"
+              class="px-3.5 py-2 rounded-xl bg-[#0B132B] hover:bg-[#1B284F] text-white font-bold text-xs cursor-pointer transition-all shadow-xs flex items-center gap-1.5 whitespace-nowrap"
             >
               <Calendar class="w-3.5 h-3.5" />
-              <span>Programar Visita</span>
+              <span>{{ ticket.estado === 'Creado' ? 'Programar Visita' : 'Reprogramar' }}</span>
             </button>
 
-            <!-- Botón Despachar si está Programado -->
+            <!-- Confirmar Visita & Novedad (Programado) -->
+            <button
+              v-if="ticket.estado === 'Programado' && authStore.can('editar')"
+              type="button"
+              @click="ejecutarConfirmarVisita"
+              class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs cursor-pointer transition-all whitespace-nowrap"
+            >
+              Confirmar Visita
+            </button>
             <button
               v-if="ticket.estado === 'Programado'"
               type="button"
-              @click="cambiarEstado('En Ruta')"
-              class="px-4 py-2 rounded-xl bg-sky-700 hover:bg-sky-800 text-white font-bold text-xs cursor-pointer transition-all shadow-xs flex items-center gap-1.5 whitespace-nowrap"
+              @click="ejecutarNovedadVisita"
+              class="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs cursor-pointer transition-all whitespace-nowrap"
             >
-              <Send class="w-3.5 h-3.5" />
-              <span>Despachar (En Ruta)</span>
+              Novedad
+            </button>
+            <button
+              v-if="ticket.estado === 'Programado' && authStore.can('editar')"
+              type="button"
+              @click="ejecutarPosponer"
+              class="px-3 py-2 rounded-xl bg-slate-700 hover:bg-slate-800 text-white font-bold text-xs cursor-pointer transition-all whitespace-nowrap"
+            >
+              Posponer
             </button>
 
-            <!-- Botón Enviar a Auditoría si está En Ruta -->
+            <!-- Enviar a Auditoría -->
             <button
-              v-if="ticket.estado === 'En Ruta'"
+              v-if="['Programado', 'Pendiente', 'En Ruta'].includes(ticket.estado)"
               type="button"
               @click="cambiarEstado('Auditar')"
-              class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs cursor-pointer transition-all shadow-xs flex items-center gap-1.5 whitespace-nowrap"
+              class="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs cursor-pointer transition-all shadow-xs flex items-center gap-1.5 whitespace-nowrap"
             >
               <CheckCircle2 class="w-3.5 h-3.5" />
-              <span>Completar Visita</span>
+              <span>Enviar a Auditoría</span>
             </button>
 
-            <!-- Botón Liquidar si está Auditar -->
+            <!-- Subsanar Evidencias (oculto para TECNICO) -->
             <button
-              v-if="ticket.estado === 'Auditar' || ticket.estado === 'Auditoría'"
+              v-if="['REVISOR_SOPORTE', 'DEBUILT_PENDIENTE'].includes(ticket.estado) && authStore.can('subsanar')"
+              type="button"
+              @click="ejecutarSubsanar"
+              class="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs cursor-pointer transition-all whitespace-nowrap"
+            >
+              Subsanar Evidencias
+            </button>
+
+            <!-- Aprobar Auditoría -->
+            <button
+              v-if="(ticket.estado === 'Auditar' || ticket.estado === 'Auditoría') && authStore.can('aprobarAuditoria')"
               type="button"
               @click="cambiarEstado('Cerrado')"
-              class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs cursor-pointer transition-all shadow-xs flex items-center gap-1.5 whitespace-nowrap"
+              class="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs cursor-pointer transition-all shadow-xs flex items-center gap-1.5 whitespace-nowrap"
             >
               <CheckCircle2 class="w-3.5 h-3.5" />
-              <span>{{ Number(ticket.puntos || 0) > 0 ? 'Aprobar & Liquidar Puntos' : 'Aprobar Cierre' }}</span>
+              <span>{{ Number(ticket.puntos || 0) > 0 ? 'Aprobar & Liquidar' : 'Aprobar Cierre' }}</span>
+            </button>
+
+            <!-- Cancelar (solo ADMIN) -->
+            <button
+              v-if="ticket.estado !== 'Cancelado' && authStore.can('cancelar')"
+              type="button"
+              @click="ejecutarCancelar"
+              class="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs cursor-pointer transition-all whitespace-nowrap"
+            >
+              Cancelar
             </button>
           </div>
         </div>
@@ -281,6 +318,8 @@
 import { ref, computed } from 'vue'
 import { api } from '@/services/api'
 import { useTeleOpsStore } from '@/stores/teleopsStore'
+import { useAuthStore } from '@/stores/auth'
+import { formatearEstadoLegible, obtenerBadgeEstado, normalizarPrioridad, obtenerPasoStepper } from '@/utils/ticketDisplay'
 import type { Ticket } from '@/types'
 import {
   Layers,
@@ -308,30 +347,89 @@ const pasosCiclo = [
   { key: 'cerrado', label: 'Cerrado' }
 ]
 
+const authStore = useAuthStore()
+
 const pasoActualIdx = computed(() => {
-  const est = (props.ticket?.estado || '').toLowerCase()
-  if (est === 'cerrado') return 4
-  if (est === 'auditar' || est === 'auditoría') return 3
-  if (est === 'en ruta') return 2
-  if (est === 'programado') return 1
-  return 0
+  const info = obtenerPasoStepper(props.ticket?.estado)
+  return Math.max(0, Math.min(4, info.paso))
 })
 
-const prioClass = computed(() => {
-  const p = props.ticket?.prioridad
-  if (p === 'Alta') return 'bg-rose-50 text-rose-800 border border-rose-200'
-  if (p === 'Media') return 'bg-amber-50 text-amber-800 border border-amber-200'
-  return 'bg-slate-100 text-slate-700 border border-slate-200'
-})
+const prioInfo = computed(() => normalizarPrioridad(props.ticket?.prioridad))
+const estadoBadge = computed(() => obtenerBadgeEstado(props.ticket?.estado))
 
-const estadoClass = computed(() => {
-  const est = (props.ticket?.estado || '').toLowerCase()
-  if (est === 'cerrado') return 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-  if (est === 'auditar' || est === 'auditoría') return 'bg-amber-50 text-amber-800 border border-amber-200'
-  if (est === 'en ruta') return 'bg-sky-50 text-sky-800 border border-sky-200'
-  if (est === 'programado') return 'bg-sky-50 text-sky-800 border border-sky-200'
-  return 'bg-amber-50 text-amber-700 border border-amber-200'
-})
+function notificarYRefrescar(mensaje: string) {
+  teleopsStore.invalidateAfterMutation('tickets')
+  window.dispatchEvent(new CustomEvent('teleops:toast', { detail: { mensaje } }))
+  window.dispatchEvent(new CustomEvent('teleops:refrescar'))
+  emit('actualizar', props.ticket)
+  emit('actualizado', props.ticket)
+  emit('close')
+}
+
+async function ejecutarConfirmarVisita() {
+  if (!props.ticket) return
+  try {
+    await api.confirmarVisita(props.ticket.ticket_id, 'Visita confirmada desde SmartHub')
+    notificarYRefrescar(`Visita confirmada en orden ${props.ticket.numero_ticket || props.ticket.ticket_id}.`)
+  } catch (err: any) {
+    window.dispatchEvent(new CustomEvent('teleops:toast', { detail: { mensaje: err?.message || 'Error al confirmar visita' } }))
+  }
+}
+
+async function ejecutarNovedadVisita() {
+  if (!props.ticket) return
+  const motivo = window.prompt('Describe la novedad de visita:')
+  if (!motivo || !motivo.trim()) return
+  try {
+    await api.registrarNovedadVisita(props.ticket.ticket_id, motivo.trim())
+    notificarYRefrescar(`Novedad registrada en ${props.ticket.numero_ticket || props.ticket.ticket_id}.`)
+  } catch (err: any) {
+    window.dispatchEvent(new CustomEvent('teleops:toast', { detail: { mensaje: err?.message || 'Error al registrar novedad' } }))
+  }
+}
+
+async function ejecutarPosponer() {
+  if (!props.ticket) return
+  const motivo = window.prompt('Motivo de posposición / espera:')
+  if (!motivo || !motivo.trim()) return
+  const seAsistio = window.confirm('¿El técnico alcanzó a asistir parcialmente a sitio? (Aceptar = En Espera con avance / Cancelar = Posponer sin desplazamiento)')
+  const estadoDestino = seAsistio ? 'EN_ESPERA' : 'POSPONER'
+  try {
+    await api.posponerTicket(props.ticket.ticket_id, { estadoDestino, seAsistio, motivoPendiente: motivo.trim() })
+    props.ticket.estado = estadoDestino
+    notificarYRefrescar(`Orden actualizada a ${formatearEstadoLegible(estadoDestino)}.`)
+  } catch (err: any) {
+    window.dispatchEvent(new CustomEvent('teleops:toast', { detail: { mensaje: err?.message || 'Error al posponer orden' } }))
+  }
+}
+
+async function ejecutarSubsanar() {
+  if (!props.ticket) return
+  const url = window.prompt('URL https:// de evidencia subsanada (opcional):') || ''
+  const obs = window.prompt('Observación de subsanación:') || 'Evidencias subsanadas'
+  try {
+    await api.subsanarTicket(props.ticket.ticket_id, { observacion: obs.trim(), evidenciasUrl: url.trim() || undefined })
+    props.ticket.estado = 'Auditar'
+    notificarYRefrescar(`Evidencias subsanadas. Orden devuelta a ${formatearEstadoLegible('Auditar')}.`)
+  } catch (err: any) {
+    window.dispatchEvent(new CustomEvent('teleops:toast', { detail: { mensaje: err?.message || 'Error al subsanar evidencias' } }))
+  }
+}
+
+async function ejecutarCancelar() {
+  if (!props.ticket) return
+  if (!window.confirm('¿Confirmas cancelar esta orden? Si estaba cerrada, sus puntos se revertirán a 0.')) return
+  const motivo = window.prompt('Motivo de cancelación administrativa:')
+  if (!motivo || !motivo.trim()) return
+  try {
+    await api.cancelarTicket(props.ticket.ticket_id, motivo.trim())
+    props.ticket.estado = 'Cancelado'
+    props.ticket.puntos = 0
+    notificarYRefrescar(`Orden ${props.ticket.numero_ticket || props.ticket.ticket_id} cancelada.`)
+  } catch (err: any) {
+    window.dispatchEvent(new CustomEvent('teleops:toast', { detail: { mensaje: err?.message || 'Error al cancelar orden' } }))
+  }
+}
 
 function copiarTelefono(tel: string) {
   navigator.clipboard?.writeText(tel).catch(() => {})
@@ -349,21 +447,17 @@ async function cambiarEstado(nuevoEstado: string) {
   teleopsStore.upsertTickets([props.ticket], true)
   try {
     if (nuevoEstado === 'Auditar') {
-      await api.enviarAAuditar(props.ticket.ticket_id, {
+      await api.marcarAuditar(props.ticket.ticket_id, {
         solucion: props.ticket.solucion,
         procedimiento: props.ticket.procedimiento
       })
     } else if (nuevoEstado === 'Cerrado') {
-      await api.cerrarTicket(props.ticket.ticket_id, {
-        solucion: props.ticket.solucion,
+      await api.aprobarTicket(props.ticket.ticket_id, {
+        feedback: props.ticket.solucion,
         puntos: props.ticket.puntos
       })
     }
-    window.dispatchEvent(new CustomEvent('teleops:toast', { detail: { mensaje: `Orden ${props.ticket.numero_ticket || props.ticket.ticket_id} actualizada a ${nuevoEstado}.` } }))
-    window.dispatchEvent(new CustomEvent('teleops:refrescar'))
-    emit('actualizar', props.ticket)
-    emit('actualizado', props.ticket)
-    emit('close')
+    notificarYRefrescar(`Orden ${props.ticket.numero_ticket || props.ticket.ticket_id} actualizada a ${formatearEstadoLegible(nuevoEstado)}.`)
   } catch (err: any) {
     props.ticket.estado = prevEstado
     teleopsStore.upsertTickets([props.ticket], true)
