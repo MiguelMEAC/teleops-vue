@@ -152,11 +152,96 @@ export class GasApiAdapter implements ApiClient {
     return this.callGas<{ exito?: boolean; ok?: boolean; error?: string }>('bodega', 'reportarFaltaMaterial', payload)
   }
 
-  async getBonificaciones(params: { desde?: string; hasta?: string } = {}): Promise<{ ok: boolean; ranking: any[]; totalTecnicos?: number }> {
+  async getBonificaciones(params: { mes?: string; desde?: string; hasta?: string } = {}): Promise<{ ok: boolean; ranking: any[]; totalTecnicos?: number }> {
     const res = await this.callGas<any>('reportes', 'reportePuntosTecnicos', params)
     if (Array.isArray(res)) {
       return { ok: true, ranking: res, totalTecnicos: res.length }
     }
     return { ok: res?.ok !== false, ranking: Array.isArray(res?.ranking) ? res.ranking : [], totalTecnicos: res?.totalTecnicos }
+  }
+
+  // --- M2 & M3: PARIDAD CON ApiClient EN GAS ---
+  async login(identificador: string, credencial?: string) {
+    return this.callGas<{ ok: boolean; token?: string; usuario?: any; error?: string }>('auth', 'iniciarSesionUsuario', { identificador, credencial })
+  }
+
+  async getMe() {
+    return this.callGas<{ ok: boolean; usuario?: any; error?: string }>('auth', 'obtenerBootstrapInicial', {})
+  }
+
+  async simularRol(rol: string | null) {
+    return this.callGas<{ ok: boolean; token?: string; usuario?: any; error?: string }>('auth', 'simularRolAdmin', { rol })
+  }
+
+  async logout() {
+    return { ok: true }
+  }
+
+  async editarTicket(ticketId: string, patch: { estado?: string; prioridad?: string; descripcion?: string }) {
+    return this.callGas<{ ok: boolean; error?: string }>('tickets', 'editarTicket', { ticketId, ...patch })
+  }
+
+  async confirmarVisita(ticketId: string, observacion?: string) {
+    return this.callGas<{ ok: boolean; error?: string }>('programacion', 'confirmarVisitaTicket', { ticketId, observacion })
+  }
+
+  async registrarNovedadVisita(ticketId: string, motivo: string) {
+    return this.callGas<{ ok: boolean; error?: string }>('programacion', 'marcarNovedadVisitaTicket', { ticketId, motivo })
+  }
+
+  async posponerTicket(ticketId: string, payload: { estadoDestino?: 'POSPONER' | 'EN_ESPERA'; seAsistio?: boolean; motivoPendiente?: string; evidenciasUrl?: string }) {
+    return this.callGas<{ ok: boolean; estado?: string; error?: string }>('programacion', 'posponerTicket', { ticketId, ...payload })
+  }
+
+  async marcarAuditar(ticketId: string, payload: { observacionCierre?: string; solucion?: string; procedimiento?: string; evidenciasUrl?: string } = {}) {
+    return this.callGas<{ ok: boolean; estado?: string; error?: string }>('tickets', 'marcarComoAuditar', { ticketId, ...payload })
+  }
+
+  async aprobarTicket(ticketId: string, payload: { puntos?: number; feedback?: string } = {}) {
+    return this.callGas<{ ok: boolean; estado?: string; puntos_otorgados?: number; error?: string }>('tickets', 'aprobarTicketJefe', { ticketId, ...payload })
+  }
+
+  async rechazarTicketDetallado(ticketId: string, payload: { tipoRechazo: 'DOCUMENTAL' | 'TERRENO'; motivo: string }) {
+    return this.callGas<{ ok: boolean; estado?: string; error?: string }>('tickets', 'rechazarTicketJefe', { ticketId, ...payload })
+  }
+
+  async subsanarTicket(ticketId: string, payload: { observacion?: string; evidenciasUrl?: string }) {
+    return this.callGas<{ ok: boolean; estado?: string; error?: string }>('tickets', 'subsanarEvidenciasTicket', { ticketId, ...payload })
+  }
+
+  async cancelarTicket(ticketId: string, motivo: string) {
+    return this.callGas<{ ok: boolean; estado?: string; puntos_otorgados?: number; error?: string }>('tickets', 'cancelarTicketAdmin', { ticketId, motivo })
+  }
+
+  async getNotificaciones() {
+    return this.callGas<{ ok: boolean; rol?: string; notificaciones: any[]; config?: any[] }>('notificaciones', 'obtenerNotificacionesInApp', {})
+  }
+
+  async getAuditoria(limite = 100) {
+    return this.callGas<{ ok: boolean; total: number; registros: any[] }>('auditoria', 'auditoria', { limite })
+  }
+
+  async getBonificacionesDetalle(tecnicoId: string, params: { mes?: string; desde?: string; hasta?: string } = {}) {
+    return this.callGas<{ ok: boolean; tecnicoId: string; tecnicoNombre: string; totalTickets: number; totalPuntos: number; items: any[] }>('reportes', 'detalleLiquidacionTecnico', { tecnicoId, ...params })
+  }
+
+  async getCatalogoEntidad(entidad: 'escuelas' | 'infraestructura' | 'actividades' | 'usuarios' | 'clientes', params: { q?: string; activo?: string; limite?: number } = {}) {
+    return this.callGas<{ ok: boolean; entidad: string; total: number; items: any[] }>('catalogos', 'listarEntidadAdminPaginado', { entidad, ...params })
+  }
+
+  async guardarCatalogoEntidad(entidad: 'escuelas' | 'infraestructura' | 'actividades' | 'usuarios' | 'clientes', payload: any, id?: string) {
+    return this.callGas<{ ok: boolean; id?: string; error?: string }>('catalogos', 'guardarEntidadAdmin', { entidad, id, payload })
+  }
+
+  async desactivarCatalogoEntidad(entidad: 'escuelas' | 'infraestructura' | 'actividades' | 'usuarios' | 'clientes', id: string) {
+    return this.callGas<{ ok: boolean; error?: string }>('catalogos', 'desactivarEntidadAdmin', { entidad, id })
+  }
+
+  async getConfigAlertasBodega() {
+    return this.callGas<{ ok: boolean; alertasActivas: boolean; rolesDestino: string; destinatariosAlerta?: string }>('bodega', 'obtenerConfigNotificacionesBodega', {})
+  }
+
+  async guardarConfigAlertasBodega(payload: { alertasActivas: boolean; rolesDestino?: string; destinatariosAlerta?: string }) {
+    return this.callGas<{ ok: boolean }>('bodega', 'guardarConfigNotificacionesBodega', payload)
   }
 }

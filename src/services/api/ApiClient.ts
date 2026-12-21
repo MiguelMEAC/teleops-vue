@@ -50,5 +50,28 @@ export interface ApiClient {
   crearCliente(payload: any): Promise<{ ok: boolean; cliente: any; error?: string }>
   getBodegaDespachos(params: { modo?: string; fechaInicio?: string; fechaFin?: string }): Promise<any>
   reportarFaltaMaterialBodega(payload: { ticketId: string; motivo: string }): Promise<{ exito?: boolean; ok?: boolean; error?: string }>
-  getBonificaciones(params?: { desde?: string; hasta?: string }): Promise<{ ok: boolean; ranking: any[]; totalTecnicos?: number }>
+  getBonificaciones(params?: { mes?: string; desde?: string; hasta?: string }): Promise<{ ok: boolean; ranking: any[]; totalTecnicos?: number }>
+
+  // M2 & M3: Auth, Workflow 11 Estados, Notificaciones, Auditoría, Bonificaciones Detalle y Catálogos v2
+  login(identificador: string, credencial?: string): Promise<{ ok: boolean; token?: string; usuario?: any; error?: string }>
+  getMe(): Promise<{ ok: boolean; usuario?: any; error?: string }>
+  simularRol(rol: string | null): Promise<{ ok: boolean; token?: string; usuario?: any; error?: string }>
+  logout(): Promise<{ ok: boolean }>
+  editarTicket(ticketId: string, patch: { estado?: string; prioridad?: string; descripcion?: string }): Promise<{ ok: boolean; error?: string }>
+  confirmarVisita(ticketId: string, observacion?: string): Promise<{ ok: boolean; error?: string }>
+  registrarNovedadVisita(ticketId: string, motivo: string): Promise<{ ok: boolean; error?: string }>
+  posponerTicket(ticketId: string, payload: { estadoDestino?: 'POSPONER' | 'EN_ESPERA'; seAsistio?: boolean; motivoPendiente?: string; evidenciasUrl?: string }): Promise<{ ok: boolean; estado?: string; error?: string }>
+  marcarAuditar(ticketId: string, payload?: { observacionCierre?: string; solucion?: string; procedimiento?: string; evidenciasUrl?: string }): Promise<{ ok: boolean; estado?: string; error?: string }>
+  aprobarTicket(ticketId: string, payload?: { puntos?: number; feedback?: string }): Promise<{ ok: boolean; estado?: string; puntos_otorgados?: number; error?: string }>
+  rechazarTicketDetallado(ticketId: string, payload: { tipoRechazo: 'DOCUMENTAL' | 'TERRENO'; motivo: string }): Promise<{ ok: boolean; estado?: string; error?: string }>
+  subsanarTicket(ticketId: string, payload: { observacion?: string; evidenciasUrl?: string }): Promise<{ ok: boolean; estado?: string; error?: string }>
+  cancelarTicket(ticketId: string, motivo: string): Promise<{ ok: boolean; estado?: string; puntos_otorgados?: number; error?: string }>
+  getNotificaciones(): Promise<{ ok: boolean; rol?: string; notificaciones: any[]; config?: any[] }>
+  getAuditoria(limite?: number): Promise<{ ok: boolean; total: number; registros: any[] }>
+  getBonificacionesDetalle(tecnicoId: string, params?: { mes?: string; desde?: string; hasta?: string }): Promise<{ ok: boolean; tecnicoId: string; tecnicoNombre: string; totalTickets: number; totalPuntos: number; items: any[] }>
+  getCatalogoEntidad(entidad: 'escuelas' | 'infraestructura' | 'actividades' | 'usuarios' | 'clientes', params?: { q?: string; activo?: string; limite?: number }): Promise<{ ok: boolean; entidad: string; total: number; items: any[] }>
+  guardarCatalogoEntidad(entidad: 'escuelas' | 'infraestructura' | 'actividades' | 'usuarios' | 'clientes', payload: any, id?: string): Promise<{ ok: boolean; id?: string; error?: string }>
+  desactivarCatalogoEntidad(entidad: 'escuelas' | 'infraestructura' | 'actividades' | 'usuarios' | 'clientes', id: string): Promise<{ ok: boolean; error?: string }>
+  getConfigAlertasBodega(): Promise<{ ok: boolean; alertasActivas: boolean; rolesDestino: string; destinatariosAlerta?: string }>
+  guardarConfigAlertasBodega(payload: { alertasActivas: boolean; rolesDestino?: string; destinatariosAlerta?: string }): Promise<{ ok: boolean }>
 }

@@ -1,5 +1,7 @@
 import { defineStore } from 'pinia'
+import { computed, ref } from 'vue'
 import type { Ticket } from '@/types'
+import { api } from '@/services/api'
 
 const STORAGE_TICKETS_KEY = 'teleops_vue_store_tickets_v1'
 const STORAGE_DOMAINS_KEY = 'teleops_vue_store_domains_v1'
@@ -158,15 +160,87 @@ if (typeof window !== 'undefined') {
   ;(window as any).TeleOpsStore = teleOpsStoreSingleton
 }
 
-export const useTeleOpsStore = defineStore('teleops', () => ({
-  store: teleOpsStoreSingleton,
-  getTicket: (id: string) => teleOpsStoreSingleton.getTicket(id),
-  upsertTickets: (lista: Ticket[], replaceAll = false) => teleOpsStoreSingleton.upsertTickets(lista, replaceAll),
-  queryTickets: (fn?: (t: Ticket) => boolean) => teleOpsStoreSingleton.queryTickets(fn),
-  getDomain: <T = any>(name: string) => teleOpsStoreSingleton.getDomain<T>(name),
-  setDomain: (name: string, data: any, persist = true) => teleOpsStoreSingleton.setDomain(name, data, persist),
-  invalidateDomain: (prefix: string) => teleOpsStoreSingleton.invalidateDomain(prefix),
-  getCatalog: (name: string) => teleOpsStoreSingleton.getCatalog(name),
-  setCatalog: (name: string, items: any[]) => teleOpsStoreSingleton.setCatalog(name, items),
-  optimisticMutate: (opts: OptimisticMutateOpts) => teleOpsStoreSingleton.optimisticMutate(opts),
-}))
+export const useTeleOpsStore = defineStore('teleops', () => {
+  const notificaciones = ref<any[]>([])
+  const notificacionesLeidas = ref<Set<string>>(new Set())
+  const cargandoNotificaciones = ref(false)
+
+  const notificacionesNoLeidas = computed(() =>
+    notificaciones.value.filter((n) => n?.id && !notificacionesLeidas.value.has(String(n.id))).length
+  )
+
+  function invalidateAfterMutation(categoria: 'tickets' | 'bodega' | 'flota' | 'catalogos' | 'rf') {
+    if (categoria === 'tickets') {
+      teleOpsStoreSingleton.invalidateDomain('tickets')
+      teleOpsStoreSingleton.invalidateDomain('programacion')
+      teleOpsStoreSingleton.invalidateDomain('auditoria')
+      teleOpsStoreSingleton.invalidateDomain('reportes')
+      teleOpsStoreSingleton.invalidateDomain('notificaciones')
+    } else if (categoria === 'bodega') {
+      teleOpsStoreSingleton.invalidateDomain('bodega')
+      teleOpsStoreSingleton.invalidateDomain('tickets')
+      teleOpsStoreSingleton.invalidateDomain('programacion')
+      teleOpsStoreSingleton.invalidateDomain('notificaciones')
+    } else if (categoria === 'flota') {
+      teleOpsStoreSingleton.invalidateDomain('combustible')
+      teleOpsStoreSingleton.invalidateDomain('flota')
+    } else if (categoria === 'catalogos') {
+      teleOpsStoreSingleton.invalidateDomain('catalogos')
+      teleOpsStoreSingleton.invalidateDomain('admin_')
+      teleOpsStoreSingleton.catalogs = {}
+    } else if (categoria === 'rf') {
+      teleOpsStoreSingleton.invalidateDomain('frecuencias')
+    }
+  }
+
+  async function cargarNotificaciones() {
+    if (cargandoNotificaciones.value) return notificaciones.value
+    cargandoNotificaciones.value = true
+    try {
+      const res = await api.getNotificaciones()
+      if (res?.ok && Array.isArray(res.notificaciones)) {
+        notificaciones.value = res.notificaciones
+        teleOpsStoreSingleton.setDomain('notificaciones', res.notificaciones, false)
+      }
+      return notificaciones.value
+    } catch {
+      return notificaciones.value
+    } finally {
+      cargandoNotificaciones.value = false
+    }
+  }
+
+  function marcarNotificacionLeida(id: string) {
+    if (!id || notificacionesLeidas.value.has(id)) return
+    const next = new Set(notificacionesLeidas.value)
+    next.add(id)
+    notificacionesLeidas.value = next
+  }
+
+  function marcarTodasNotificacionesLeidas() {
+    if (!notificaciones.value.length) return
+    const next = new Set(notificacionesLeidas.value)
+    notificaciones.value.forEach((n) => { if (n?.id) next.add(String(n.id)) })
+    notificacionesLeidas.value = next
+  }
+
+  return {
+    store: teleOpsStoreSingleton,
+    notificaciones,
+    notificacionesNoLeidas,
+    cargandoNotificaciones,
+    getTicket: (id: string) => teleOpsStoreSingleton.getTicket(id),
+    upsertTickets: (lista: Ticket[], replaceAll = false) => teleOpsStoreSingleton.upsertTickets(lista, replaceAll),
+    queryTickets: (fn?: (t: Ticket) => boolean) => teleOpsStoreSingleton.queryTickets(fn),
+    getDomain: <T = any>(name: string) => teleOpsStoreSingleton.getDomain<T>(name),
+    setDomain: (name: string, data: any, persist = true) => teleOpsStoreSingleton.setDomain(name, data, persist),
+    invalidateDomain: (prefix: string) => teleOpsStoreSingleton.invalidateDomain(prefix),
+    invalidateAfterMutation,
+    getCatalog: (name: string) => teleOpsStoreSingleton.getCatalog(name),
+    setCatalog: (name: string, items: any[]) => teleOpsStoreSingleton.setCatalog(name, items),
+    optimisticMutate: (opts: OptimisticMutateOpts) => teleOpsStoreSingleton.optimisticMutate(opts),
+    cargarNotificaciones,
+    marcarNotificacionLeida,
+    marcarTodasNotificacionesLeidas,
+  }
+})

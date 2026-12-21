@@ -2,16 +2,49 @@ import type { ApiClient } from './ApiClient'
 import type { Ticket, Tecnico, BodegaResumen, RadioRF } from '@/types'
 
 const BASE_URL = 'http://localhost:3001/api'
+export const AUTH_TOKEN_STORAGE_KEY = 'teleops_vue_auth_token_v1'
+
+let unauthorizedHandler: (() => void) | null = null
+export function setLocalApiUnauthorizedHandler(cb: (() => void) | null) {
+  unauthorizedHandler = cb
+}
 
 export class LocalApiAdapter implements ApiClient {
+  private getToken(): string {
+    try {
+      return typeof localStorage !== 'undefined' ? (localStorage.getItem(AUTH_TOKEN_STORAGE_KEY) || '') : ''
+    } catch {
+      return ''
+    }
+  }
+
   private async request<T>(endpoint: string, options?: RequestInit): Promise<T> {
+    const token = this.getToken()
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      ...((options?.headers as Record<string, string>) || {}),
+    }
+    if (token && !headers['Authorization']) {
+      headers['Authorization'] = `Bearer ${token}`
+    }
+
     const res = await fetch(`${BASE_URL}${endpoint}`, {
       ...options,
-      headers: {
-        'Content-Type': 'application/json',
-        ...(options?.headers || {}),
-      },
+      headers,
     })
+
+    if (res.status === 401 && !endpoint.startsWith('/auth/login')) {
+      try {
+        if (typeof localStorage !== 'undefined') localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY)
+      } catch {}
+      if (unauthorizedHandler) {
+        try { unauthorizedHandler() } catch {}
+      }
+      if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+        window.dispatchEvent(new CustomEvent('teleops:unauthorized'))
+      }
+    }
+
     if (!res.ok) {
       const err = await res.json().catch(() => ({ error: res.statusText }))
       throw new Error(err.error || `Error ${res.status}: ${res.statusText}`)
@@ -207,11 +240,151 @@ export class LocalApiAdapter implements ApiClient {
     })
   }
 
-  async getBonificaciones(params: { desde?: string; hasta?: string } = {}): Promise<{ ok: boolean; ranking: any[]; totalTecnicos?: number }> {
+  async getBonificaciones(params: { mes?: string; desde?: string; hasta?: string } = {}): Promise<{ ok: boolean; ranking: any[]; totalTecnicos?: number }> {
     const qs = new URLSearchParams()
+    if (params.mes) qs.set('mes', params.mes)
     if (params.desde) qs.set('desde', params.desde)
     if (params.hasta) qs.set('hasta', params.hasta)
     const qStr = qs.toString()
     return this.request<{ ok: boolean; ranking: any[]; totalTecnicos?: number }>(`/bonificaciones${qStr ? '?' + qStr : ''}`)
+  }
+
+  // --- M2 & M3: AUTH, WORKFLOW 11 ESTADOS, NOTIFICACIONES, AUDITORÍA Y CATÁLOGOS V2 ---
+  async login(identificador: string, credencial?: string) {
+    return this.request<{ ok: boolean; token?: string; usuario?: any; error?: string }>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ identificador, credencial }),
+    })
+  }
+
+  async getMe() {
+    return this.request<{ ok: boolean; usuario?: any; error?: string }>('/auth/me')
+  }
+
+  async simularRol(rol: string | null) {
+    return this.request<{ ok: boolean; token?: string; usuario?: any; error?: string }>('/auth/simular-rol', {
+      method: 'POST',
+      body: JSON.stringify({ rol }),
+    })
+  }
+
+  async logout() {
+    return this.request<{ ok: boolean }>('/auth/logout', { method: 'POST' })
+  }
+
+  async editarTicket(ticketId: string, patch: { estado?: string; prioridad?: string; descripcion?: string }) {
+    return this.request<{ ok: boolean; error?: string }>(`/tickets/${encodeURIComponent(ticketId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    })
+  }
+
+  async confirmarVisita(ticketId: string, observacion?: string) {
+    return this.request<{ ok: boolean; error?: string }>(`/tickets/${encodeURIComponent(ticketId)}/confirmar-visita`, {
+      method: 'POST',
+      body: JSON.stringify({ observacion }),
+    })
+  }
+
+  async registrarNovedadVisita(ticketId: string, motivo: string) {
+    return this.request<{ ok: boolean; error?: string }>(`/tickets/${encodeURIComponent(ticketId)}/novedad-visita`, {
+      method: 'POST',
+      body: JSON.stringify({ motivo }),
+    })
+  }
+
+  async posponerTicket(ticketId: string, payload: { estadoDestino?: 'POSPONER' | 'EN_ESPERA'; seAsistio?: boolean; motivoPendiente?: string; evidenciasUrl?: string }) {
+    return this.request<{ ok: boolean; estado?: string; error?: string }>(`/tickets/${encodeURIComponent(ticketId)}/posponer`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  }
+
+  async marcarAuditar(ticketId: string, payload: { observacionCierre?: string; solucion?: string; procedimiento?: string; evidenciasUrl?: string } = {}) {
+    return this.request<{ ok: boolean; estado?: string; error?: string }>(`/tickets/${encodeURIComponent(ticketId)}/marcar-auditar`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  }
+
+  async aprobarTicket(ticketId: string, payload: { puntos?: number; feedback?: string } = {}) {
+    return this.request<{ ok: boolean; estado?: string; puntos_otorgados?: number; error?: string }>(`/tickets/${encodeURIComponent(ticketId)}/aprobar`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  }
+
+  async rechazarTicketDetallado(ticketId: string, payload: { tipoRechazo: 'DOCUMENTAL' | 'TERRENO'; motivo: string }) {
+    return this.request<{ ok: boolean; estado?: string; error?: string }>(`/tickets/${encodeURIComponent(ticketId)}/rechazar`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  }
+
+  async subsanarTicket(ticketId: string, payload: { observacion?: string; evidenciasUrl?: string }) {
+    return this.request<{ ok: boolean; estado?: string; error?: string }>(`/tickets/${encodeURIComponent(ticketId)}/subsanar`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  }
+
+  async cancelarTicket(ticketId: string, motivo: string) {
+    return this.request<{ ok: boolean; estado?: string; puntos_otorgados?: number; error?: string }>(`/tickets/${encodeURIComponent(ticketId)}/cancelar`, {
+      method: 'POST',
+      body: JSON.stringify({ motivo }),
+    })
+  }
+
+  async getNotificaciones() {
+    return this.request<{ ok: boolean; rol?: string; notificaciones: any[]; config?: any[] }>('/notificaciones')
+  }
+
+  async getAuditoria(limite = 100) {
+    return this.request<{ ok: boolean; total: number; registros: any[] }>(`/auditoria?limite=${encodeURIComponent(String(limite))}`)
+  }
+
+  async getBonificacionesDetalle(tecnicoId: string, params: { mes?: string; desde?: string; hasta?: string } = {}) {
+    const qs = new URLSearchParams()
+    if (params.mes) qs.set('mes', params.mes)
+    if (params.desde) qs.set('desde', params.desde)
+    if (params.hasta) qs.set('hasta', params.hasta)
+    const qStr = qs.toString()
+    return this.request<{ ok: boolean; tecnicoId: string; tecnicoNombre: string; totalTickets: number; totalPuntos: number; items: any[] }>(
+      `/bonificaciones/${encodeURIComponent(tecnicoId)}${qStr ? '?' + qStr : ''}`
+    )
+  }
+
+  async getCatalogoEntidad(entidad: 'escuelas' | 'infraestructura' | 'actividades' | 'usuarios' | 'clientes', params: { q?: string; activo?: string; limite?: number } = {}) {
+    const qs = new URLSearchParams()
+    if (params.q) qs.set('q', params.q)
+    if (params.activo) qs.set('activo', params.activo)
+    if (params.limite) qs.set('limite', String(params.limite))
+    const qStr = qs.toString()
+    return this.request<{ ok: boolean; entidad: string; total: number; items: any[] }>(`/catalogos/${entidad}${qStr ? '?' + qStr : ''}`)
+  }
+
+  async guardarCatalogoEntidad(entidad: 'escuelas' | 'infraestructura' | 'actividades' | 'usuarios' | 'clientes', payload: any, id?: string) {
+    const pathUrl = id ? `/catalogos/${entidad}/${encodeURIComponent(id)}` : `/catalogos/${entidad}`
+    return this.request<{ ok: boolean; id?: string; error?: string }>(pathUrl, {
+      method: id ? 'PUT' : 'POST',
+      body: JSON.stringify(payload),
+    })
+  }
+
+  async desactivarCatalogoEntidad(entidad: 'escuelas' | 'infraestructura' | 'actividades' | 'usuarios' | 'clientes', id: string) {
+    return this.request<{ ok: boolean; error?: string }>(`/catalogos/${entidad}/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    })
+  }
+
+  async getConfigAlertasBodega() {
+    return this.request<{ ok: boolean; alertasActivas: boolean; rolesDestino: string; destinatariosAlerta?: string }>('/bodega/config-alertas')
+  }
+
+  async guardarConfigAlertasBodega(payload: { alertasActivas: boolean; rolesDestino?: string; destinatariosAlerta?: string }) {
+    return this.request<{ ok: boolean }>('/bodega/config-alertas', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
   }
 }
