@@ -9,3 +9,4 @@ data/*.db.*
 data/*.db-*
 data/.auth_secret
 data/uploads/
+graphify-out/

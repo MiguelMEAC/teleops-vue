@@ -275,6 +275,67 @@
       @close="modalClienteCrudVisible = false"
       @saved="onClienteGuardadoCrud"
     />
+
+    <!-- MODAL CRUD ESTRUCTURADO PARA ESCUELAS, INFRAESTRUCTURA, ACTIVIDADES Y USUARIOS -->
+    <CatalogEntityModal
+      :visible="modalEntidadVisible"
+      :entidad="modalEntidadTipo"
+      :titulo-entidad="tabConfigActual.singular"
+      :item-editar="entidadParaEditar"
+      :nodos-disponibles="nombresNodosDisponibles"
+      :guardando="guardandoEntidad"
+      :error-externo="errorEntidadModal"
+      @close="cerrarModalEntidad"
+      @submit="onGuardarEntidadModal"
+    />
+
+    <!-- MODAL CONFIRMACIÓN DE BAJA LÓGICA / REACTIVACIÓN -->
+    <Teleport to="body">
+      <div
+        v-if="itemConfirmarBaja"
+        class="fixed inset-0 z-[9650] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3"
+        @click.self="cerrarConfirmarBaja"
+      >
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full overflow-hidden font-mono text-xs">
+          <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+            <h3 class="text-sm font-bold text-slate-900">
+              {{ itemConfirmarBaja.activo !== false ? 'Confirmar Baja Lógica' : 'Confirmar Reactivación' }}
+            </h3>
+            <button type="button" @click="cerrarConfirmarBaja" class="w-7 h-7 rounded-lg bg-white border border-slate-200 text-slate-400 hover:text-slate-700 cursor-pointer">
+              ✕
+            </button>
+          </div>
+          <div class="p-5 space-y-3">
+            <p class="text-slate-700 leading-relaxed">
+              ¿Deseas {{ itemConfirmarBaja.activo !== false ? 'desactivar' : 'reactivar' }} el registro
+              <strong class="text-slate-900">{{ itemConfirmarBaja.nombre || itemConfirmarBaja.codigo || itemConfirmarBaja.id }}</strong>?
+            </p>
+            <p class="text-[11px] text-slate-500">
+              El registro conserva su trazabilidad histórica conforme al Protocolo de Bajas Lógicas V3.6.
+            </p>
+          </div>
+          <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
+            <button
+              type="button"
+              :disabled="procesandoBaja"
+              @click="cerrarConfirmarBaja"
+              class="px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-slate-600 font-semibold cursor-pointer"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              :disabled="procesandoBaja"
+              @click="confirmarToggleBajaLogica"
+              class="px-4 py-2 rounded-xl text-white font-bold cursor-pointer disabled:opacity-50"
+              :class="itemConfirmarBaja.activo !== false ? 'bg-rose-600 hover:bg-rose-700' : 'bg-emerald-700 hover:bg-emerald-800'"
+            >
+              {{ procesandoBaja ? 'Procesando...' : (itemConfirmarBaja.activo !== false ? 'Desactivar' : 'Reactivar') }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -285,6 +346,7 @@ import { useTeleOpsStore } from '@/stores/teleopsStore'
 import { useAuthStore } from '@/stores/auth'
 import ModalClienteCrud from '@/components/modals/ModalClienteCrud.vue'
 import SystemAuditTab from '@/components/catalogos/SystemAuditTab.vue'
+import CatalogEntityModal, { type EntidadModalTipo } from '@/components/catalogos/CatalogEntityModal.vue'
 import { 
   UserCheck, 
   GraduationCap, 
@@ -446,7 +508,43 @@ const MAPA_ENTIDAD_API: Partial<Record<EntidadTab, 'clientes' | 'escuelas' | 'in
   Usuarios: 'usuarios',
 }
 
-async function editarItem(item: any) {
+const modalEntidadVisible = ref(false)
+const modalEntidadTipo = ref<EntidadModalTipo>('escuelas')
+const entidadParaEditar = ref<Record<string, any> | null>(null)
+const guardandoEntidad = ref(false)
+const errorEntidadModal = ref('')
+
+const itemConfirmarBaja = ref<any>(null)
+const procesandoBaja = ref(false)
+
+const nombresNodosDisponibles = computed(() =>
+  (catalogoMock.value.Infraestructura || [])
+    .map((n: any) => String(n.nombre || '').trim())
+    .filter(Boolean)
+)
+
+function resolverEntidadModal(tab: EntidadTab): EntidadModalTipo {
+  if (tab === 'Escuelas') return 'escuelas'
+  if (tab === 'Infraestructura') return 'infraestructura'
+  if (tab === 'Actividades') return 'actividades'
+  if (tab === 'Usuarios') return 'usuarios'
+  if (tab === 'Materiales') return 'materiales'
+  return 'tecnicos'
+}
+
+function cerrarModalEntidad() {
+  if (guardandoEntidad.value) return
+  modalEntidadVisible.value = false
+  entidadParaEditar.value = null
+  errorEntidadModal.value = ''
+}
+
+function cerrarConfirmarBaja() {
+  if (procesandoBaja.value) return
+  itemConfirmarBaja.value = null
+}
+
+function editarItem(item: any) {
   if (!authStore.can('admin') && tabActiva.value !== 'Clientes') {
     window.dispatchEvent(new CustomEvent('teleops:toast', { detail: { mensaje: 'Solo ADMIN puede editar este catálogo.' } }))
     return
@@ -456,67 +554,52 @@ async function editarItem(item: any) {
     modalClienteCrudVisible.value = true
     return
   }
-  const entApi = MAPA_ENTIDAD_API[tabActiva.value]
-  const idItem = String(item.id || item.escuela_id || item.infra_id || item.actividad_id || item.email || item.codigo || '')
-  const nuevoNombre = prompt(`Editar nombre de ${idItem}:`, item.nombre || item.establecimiento || item.nombre_actividad || '')
-  if (!nuevoNombre) return
-
-  if (entApi) {
-    const payload: Record<string, any> = { ...item }
-    if (entApi === 'escuelas') {
-      payload.establecimiento = nuevoNombre
-      const nodoIn = prompt('Nodo / Torre asociada (se normaliza automáticamente):', item.nodo || '')
-      if (nodoIn !== null) payload.nodo = nodoIn
-    } else if (entApi === 'infraestructura') {
-      payload.nombre = nuevoNombre
-      const depIn = prompt('Depende de (Nodo padre):', item.depende_de || '')
-      if (depIn !== null) payload.depende_de = depIn
-    } else if (entApi === 'actividades') {
-      payload.nombre_actividad = nuevoNombre
-      const valIn = prompt('Valor baremo (puntos):', String(item.valor ?? 0))
-      if (valIn !== null && valIn.trim() !== '') payload.valor = Number(valIn)
-    } else if (entApi === 'usuarios') {
-      payload.nombre = nuevoNombre
-      delete payload.pin
-      const nuevoPin = prompt('Nuevo PIN (dejar vacío para conservar el actual sin sobrescribir):', '')
-      if (nuevoPin && nuevoPin.trim()) payload.pin = nuevoPin.trim()
-    }
-    try {
-      await api.guardarCatalogoEntidad(entApi, payload, idItem)
-      teleopsStore.invalidateAfterMutation('catalogos')
-      await cargarDatos()
-      window.dispatchEvent(new CustomEvent('teleops:toast', { detail: { mensaje: `${tabConfigActual.value.singular} actualizado en BD.` } }))
-      return
-    } catch (err: any) {
-      window.dispatchEvent(new CustomEvent('teleops:toast', { detail: { mensaje: err?.message || 'Error actualizando registro' } }))
-      return
-    }
-  }
-  item.nombre = nuevoNombre
+  modalEntidadTipo.value = resolverEntidadModal(tabActiva.value)
+  entidadParaEditar.value = item
+  errorEntidadModal.value = ''
+  modalEntidadVisible.value = true
 }
 
-async function toggleBajaLogica(item: any) {
+function toggleBajaLogica(item: any) {
   if (!authStore.can('admin')) {
     window.dispatchEvent(new CustomEvent('teleops:toast', { detail: { mensaje: 'Solo ADMIN puede desactivar registros.' } }))
     return
   }
-  const entApi = MAPA_ENTIDAD_API[tabActiva.value]
-  const idItem = String(item.id || item.escuela_id || item.infra_id || item.actividad_id || item.email || item.codigo || '')
-  if (entApi && idItem && item.activo) {
-    try {
-      await api.desactivarCatalogoEntidad(entApi, idItem)
-      teleopsStore.invalidateAfterMutation('catalogos')
-      await cargarDatos()
-      return
-    } catch (err: any) {
-      window.dispatchEvent(new CustomEvent('teleops:toast', { detail: { mensaje: err?.message || 'Error al desactivar registro' } }))
-      return
-    }
-  }
-  item.activo = !item.activo
+  itemConfirmarBaja.value = item
 }
 
-async function abrirModalCrear() {
+async function confirmarToggleBajaLogica() {
+  const item = itemConfirmarBaja.value
+  if (!item || procesandoBaja.value) return
+  const entApi = MAPA_ENTIDAD_API[tabActiva.value]
+  const idItem = String(item.escuela_id || item.infra_id || item.actividad_id || item.email || item.id || item.codigo || '')
+  procesandoBaja.value = true
+  try {
+    if (entApi && idItem) {
+      if (item.activo !== false) {
+        await api.desactivarCatalogoEntidad(entApi, idItem)
+      } else {
+        const payload = { ...item, activo: 'SI' }
+        delete payload.pin
+        await api.guardarCatalogoEntidad(entApi, payload, idItem)
+      }
+      teleopsStore.invalidateAfterMutation('catalogos')
+      await cargarDatos()
+      window.dispatchEvent(new CustomEvent('teleops:toast', {
+        detail: { mensaje: `${tabConfigActual.value.singular} ${item.activo !== false ? 'desactivado' : 'reactivado'} correctamente.` }
+      }))
+    } else {
+      item.activo = item.activo === false
+    }
+    itemConfirmarBaja.value = null
+  } catch (err: any) {
+    window.dispatchEvent(new CustomEvent('teleops:toast', { detail: { mensaje: err?.message || 'Error al actualizar estado del registro' } }))
+  } finally {
+    procesandoBaja.value = false
+  }
+}
+
+function abrirModalCrear() {
   if (!authStore.can('admin') && tabActiva.value !== 'Clientes') {
     window.dispatchEvent(new CustomEvent('teleops:toast', { detail: { mensaje: 'Solo ADMIN puede crear registros en este catálogo.' } }))
     return
@@ -526,46 +609,44 @@ async function abrirModalCrear() {
     modalClienteCrudVisible.value = true
     return
   }
-  const entApi = MAPA_ENTIDAD_API[tabActiva.value]
-  const nom = prompt('Ingrese el nombre de la nueva entidad (' + tabConfigActual.value.singular + '):')
-  if (!nom || !nom.trim()) return
+  modalEntidadTipo.value = resolverEntidadModal(tabActiva.value)
+  entidadParaEditar.value = null
+  errorEntidadModal.value = ''
+  modalEntidadVisible.value = true
+}
 
-  if (entApi) {
-    const payload: Record<string, any> = {}
-    if (entApi === 'escuelas') {
-      payload.establecimiento = nom.trim()
-      payload.municipio = prompt('Municipio:', 'BARBOSA') || 'BARBOSA'
-      payload.zona = payload.municipio
-      payload.nodo = prompt('Nodo / Torre (opcional):', '') || ''
-      payload.tecnologia = prompt('Tecnología (STARLINK / RADIO / FTTH):', 'STARLINK') || 'STARLINK'
-    } else if (entApi === 'infraestructura') {
-      payload.nombre = nom.trim()
-      payload.municipio = prompt('Municipio:', 'BARBOSA') || 'BARBOSA'
-      payload.zona = payload.municipio
-      payload.depende_de = prompt('Depende de (Nodo padre, opcional):', '') || ''
-    } else if (entApi === 'actividades') {
-      payload.nombre_actividad = nom.trim()
-      payload.valor = Number(prompt('Puntos baremo:', '0.5') || '0.5')
-      payload.tipo_entidad = (prompt('Tipo entidad (CLIENTE / ESCUELA / INFRAESTRUCTURA / INTERNO):', 'CLIENTE') || 'CLIENTE').toUpperCase()
-    } else if (entApi === 'usuarios') {
-      const email = prompt('Correo electrónico del usuario:')
-      if (!email || !email.includes('@')) return
-      payload.email = email.trim().toLowerCase()
-      payload.nombre = nom.trim()
-      payload.rol = (prompt('Rol (ADMIN/JEFE_SOPORTE/JEFE_NOC/PROGRAMACION/SOPORTE/NOC/TECNICO/BODEGA):', 'SOPORTE') || 'SOPORTE').toUpperCase()
-      const pinNuevo = prompt('PIN inicial (opcional):', '')
-      if (pinNuevo && pinNuevo.trim()) payload.pin = pinNuevo.trim()
-    }
-    try {
-      await api.guardarCatalogoEntidad(entApi, payload)
+async function onGuardarEntidadModal(payload: Record<string, any>, id?: string) {
+  if (guardandoEntidad.value) return
+  const entApi = MAPA_ENTIDAD_API[tabActiva.value]
+  guardandoEntidad.value = true
+  errorEntidadModal.value = ''
+  try {
+    if (entApi) {
+      await api.guardarCatalogoEntidad(entApi, payload, id)
       teleopsStore.invalidateAfterMutation('catalogos')
       await cargarDatos()
-      window.dispatchEvent(new CustomEvent('teleops:toast', { detail: { mensaje: `${tabConfigActual.value.singular} creado en BD.` } }))
-      return
-    } catch (err: any) {
-      window.dispatchEvent(new CustomEvent('teleops:toast', { detail: { mensaje: err?.message || 'Error creando registro' } }))
-      return
+      window.dispatchEvent(new CustomEvent('teleops:toast', {
+        detail: { mensaje: `${tabConfigActual.value.singular} ${id ? 'actualizado' : 'creado'} en BD.` }
+      }))
+    } else {
+      const lista = catalogoMock.value[tabActiva.value] || []
+      if (entidadParaEditar.value) {
+        Object.assign(entidadParaEditar.value, payload, { activo: payload.activo !== 'NO' })
+      } else {
+        lista.unshift({
+          id: `${tabActiva.value.slice(0, 3).toUpperCase()}-${Date.now()}`,
+          codigo: `${tabActiva.value.slice(0, 3).toUpperCase()}-${Date.now().toString().slice(-4)}`,
+          ...payload,
+          activo: payload.activo !== 'NO'
+        })
+      }
     }
+    modalEntidadVisible.value = false
+    entidadParaEditar.value = null
+  } catch (err: any) {
+    errorEntidadModal.value = err?.message || 'Error guardando registro en el catálogo.'
+  } finally {
+    guardandoEntidad.value = false
   }
 }
 

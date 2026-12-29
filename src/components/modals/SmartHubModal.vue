@@ -84,15 +84,21 @@
             :class="tabActiva === 'diagnostico' ? 'border-b-2 border-[#FF5E14] text-[#FF5E14] font-bold pb-2' : 'text-slate-500 hover:text-slate-800 pb-2'"
             class="cursor-pointer transition-all"
           >
-            Diagnóstico &amp; Cierre
+            Diagnóstico &amp; Evidencias
           </button>
           <button
             type="button"
-            @click="tabActiva = 'bitacora'"
+            @click="abrirTabTrazabilidad"
             :class="tabActiva === 'bitacora' ? 'border-b-2 border-[#FF5E14] text-[#FF5E14] font-bold pb-2' : 'text-slate-500 hover:text-slate-800 pb-2'"
-            class="cursor-pointer transition-all"
+            class="cursor-pointer transition-all flex items-center gap-1.5"
           >
-            Bitácora Histórica
+            <span>Trazabilidad</span>
+            <span
+              v-if="detalleAsignaciones.length > 0"
+              class="px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-700 text-[10px]"
+            >
+              {{ detalleAsignaciones.length }}
+            </span>
           </button>
         </div>
 
@@ -117,6 +123,7 @@
                   <a
                     :href="`https://maps.google.com/?q=${ticket.coordenadas.lat},${ticket.coordenadas.lng}`"
                     target="_blank"
+                    rel="noopener noreferrer"
                     class="text-[10px] text-sky-700 hover:underline flex items-center gap-0.5"
                   >
                     <span>Ver en mapa</span> ↗
@@ -158,20 +165,20 @@
             </div>
           </div>
 
-          <!-- TAB 2: DIAGNÓSTICO & CIERRE -->
+          <!-- TAB 2: DIAGNÓSTICO & EVIDENCIAS -->
           <div v-if="tabActiva === 'diagnostico'" class="space-y-3.5">
             <div class="p-3 bg-slate-50 rounded-xl border border-slate-200">
               <span class="text-[9px] uppercase font-bold text-slate-400 block mb-1">Motivo de Falla / Diagnóstico</span>
               <p class="text-xs text-slate-700 leading-relaxed">
-                {{ ticket.motivo_falla || 'Diagnóstico operativo en proceso por cuadrilla técnica asignada.' }}
+                {{ detalleTicket?.descripcion || ticket.motivo_falla || 'Diagnóstico operativo en proceso por cuadrilla técnica asignada.' }}
               </p>
             </div>
 
             <div class="p-3 bg-slate-50 rounded-xl border border-slate-200">
               <span class="text-[9px] uppercase font-bold text-slate-400 block mb-1">Puntos de Liquidación</span>
-              <div class="flex items-center gap-2">
+              <div class="flex items-center gap-2 flex-wrap">
                 <span class="text-sm font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
-                  ⭐ {{ ticket.puntos || 1 }} Puntos
+                  ⭐ {{ ticket.puntos ?? 0 }} Puntos
                 </span>
                 <span class="text-[10px] text-slate-500">
                   {{ ticket.tipo_servicio === 'INTERNO' ? '(Regla #7: 0 pts para labores internas)' : 'Válido para bonificación mensual' }}
@@ -179,47 +186,156 @@
               </div>
             </div>
 
-            <!-- Evidencias Fotográficas -->
-            <div v-if="ticket.evidencias_urls && ticket.evidencias_urls.length > 0">
-              <span class="text-[9px] uppercase font-bold text-slate-400 block mb-2">Evidencias Fotográficas de Campo</span>
-              <div class="flex items-center gap-2.5 overflow-x-auto pb-1">
-                <img
-                  v-for="(img, iIdx) in ticket.evidencias_urls"
-                  :key="iIdx"
-                  :src="img"
-                  class="w-16 h-16 object-cover rounded-xl border border-slate-200 shadow-2xs hover:scale-105 transition-transform cursor-pointer"
-                  alt="Evidencia"
-                  @click="abrirEvidencia(img)"
-                />
+            <!-- Sección de Evidencias (Galería + Subida Real) -->
+            <div class="p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
+              <div class="flex items-center justify-between gap-2 flex-wrap">
+                <div>
+                  <span class="text-[10px] uppercase font-bold text-slate-700 block">Evidencias de Campo (Imagen / PDF)</span>
+                  <span class="text-[10px] text-slate-400">Formatos: JPG, PNG, WEBP, PDF · Máx. 5 MB</span>
+                </div>
+                <label
+                  v-if="puedeSubirEvidencia"
+                  class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0B132B] hover:bg-[#1B284F] text-white font-bold text-[11px] cursor-pointer transition-all"
+                  :class="{ 'opacity-60 pointer-events-none': subiendoEvidencia }"
+                >
+                  <Upload class="w-3.5 h-3.5" />
+                  <span>{{ subiendoEvidencia ? 'Subiendo...' : 'Adjuntar archivo' }}</span>
+                  <input
+                    ref="inputEvidenciaRef"
+                    type="file"
+                    accept=".jpg,.jpeg,.png,.webp,.pdf"
+                    class="sr-only"
+                    :disabled="subiendoEvidencia"
+                    @change="manejarArchivoEvidencia"
+                  />
+                </label>
               </div>
+
+              <div v-if="errorEvidencia" class="px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-[11px]">
+                {{ errorEvidencia }}
+              </div>
+
+              <EvidenceGallery
+                :evidencias="evidenciasCombinadas"
+                empty-text="Aún no hay evidencias adjuntas para esta orden."
+              />
             </div>
           </div>
 
-          <!-- TAB 3: BITÁCORA HISTÓRICA -->
-          <div v-if="tabActiva === 'bitacora'" class="space-y-2.5">
-            <div class="border-l-2 border-[#FF5E14] pl-3 py-1 space-y-1">
-              <span class="text-[10px] font-bold text-[#FF5E14]">CREACIÓN DE LA ORDEN</span>
-              <p class="text-slate-600 text-[11px]">Orden creada en plataforma. Fecha: {{ ticket.fecha_creacion }}</p>
+          <!-- TAB 3: TRAZABILIDAD (ASIGNACIONES + REGISTRO_CAMBIOS) -->
+          <div v-if="tabActiva === 'bitacora'" class="space-y-4">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] uppercase font-bold text-slate-500">Historial Real del Ticket</span>
+              <button
+                type="button"
+                @click="cargarDetalleTicket(true)"
+                :disabled="cargandoDetalle"
+                class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold cursor-pointer disabled:opacity-50"
+              >
+                {{ cargandoDetalle ? 'Actualizando...' : 'Refrescar' }}
+              </button>
             </div>
-            <div v-if="ticket.fecha_programada" class="border-l-2 border-sky-600 pl-3 py-1 space-y-1">
-              <span class="text-[10px] font-bold text-sky-700">PROGRAMACIÓN DE VISITA</span>
-              <p class="text-slate-600 text-[11px]">
-                Asignado a: {{ ticket.tecnico_nombre || 'Cuadrilla' }} para el {{ ticket.fecha_programada }}
-              </p>
+
+            <div
+              v-if="cargandoDetalle && detalleAsignaciones.length === 0 && detalleCambios.length === 0"
+              class="py-6 text-center rounded-xl border border-dashed border-slate-200 bg-slate-50 text-slate-500"
+            >
+              Consultando trazabilidad...
             </div>
-            <div v-if="ticket.estado === 'Auditar' || ticket.estado === 'Cerrado'" class="border-l-2 border-amber-600 pl-3 py-1 space-y-1">
-              <span class="text-[10px] font-bold text-amber-700">ENVIADO A AUDITORÍA TÉCNICA</span>
-              <p class="text-slate-600 text-[11px]">Visita completada en campo. Documentación lista para validación.</p>
+
+            <div
+              v-else-if="errorDetalle"
+              class="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 flex items-center justify-between gap-3"
+            >
+              <span>{{ errorDetalle }}</span>
+              <button
+                type="button"
+                @click="cargarDetalleTicket(true)"
+                class="px-3 py-1 rounded-lg bg-white border border-rose-300 text-rose-700 font-bold text-[11px] cursor-pointer shrink-0"
+              >
+                Reintentar
+              </button>
             </div>
-            <div v-if="ticket.estado === 'Cerrado'" class="border-l-2 border-emerald-500 pl-3 py-1 space-y-1">
-              <span class="text-[10px] font-bold text-emerald-600">CIERRE Y LIQUIDACIÓN</span>
-              <p class="text-slate-600 text-[11px]">Orden auditada y liquidada con {{ ticket.puntos || 1 }} pts.</p>
-            </div>
+
+            <template v-else>
+              <!-- Eventos de Despacho / Asignaciones -->
+              <div class="space-y-2">
+                <h4 class="text-[10px] uppercase font-bold text-slate-500">
+                  Eventos de Despacho y Terreno ({{ detalleAsignaciones.length }})
+                </h4>
+                <div
+                  v-if="detalleAsignaciones.length === 0"
+                  class="p-3 rounded-xl border border-dashed border-slate-200 bg-slate-50 text-slate-400 text-[11px]"
+                >
+                  Sin asignaciones ni eventos operativos registrados todavía.
+                </div>
+                <div
+                  v-for="(asig, idx) in detalleAsignaciones"
+                  :key="asig.asignacion_id || idx"
+                  class="p-3 rounded-xl border border-slate-200 bg-white space-y-1.5"
+                >
+                  <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <span
+                      class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold border"
+                      :class="obtenerBadgeEvento(asig.evento).clases"
+                    >
+                      <span class="w-1.5 h-1.5 rounded-full" :class="obtenerBadgeEvento(asig.evento).punto"></span>
+                      {{ obtenerBadgeEvento(asig.evento).etiqueta }}
+                    </span>
+                    <span class="text-[10px] text-slate-400">
+                      {{ formatearFechaCorta(asig.fecha_registro) }}
+                    </span>
+                  </div>
+                  <div class="text-[11px] text-slate-700 flex items-center gap-3 flex-wrap">
+                    <span v-if="asig.tecnico_nombre">👷 {{ asig.tecnico_nombre }}</span>
+                    <span v-if="asig.fecha_programada">📅 {{ asig.fecha_programada }} {{ asig.hora_programada || '' }}</span>
+                    <span v-if="asig.creado_por" class="text-slate-400">por {{ asig.creado_por }}</span>
+                  </div>
+                  <p v-if="asig.observacion" class="text-[11px] text-slate-600 bg-slate-50 px-2.5 py-1.5 rounded-lg">
+                    {{ asig.observacion }}
+                  </p>
+                </div>
+              </div>
+
+              <!-- Acordeón Registro de Cambios -->
+              <details class="rounded-xl border border-slate-200 bg-slate-50/70 overflow-hidden">
+                <summary class="px-3.5 py-2.5 cursor-pointer font-bold text-[11px] text-slate-700 flex items-center justify-between select-none">
+                  <span>Auditoría de Cambios del Sistema ({{ detalleCambios.length }})</span>
+                  <span class="text-[10px] text-slate-400">Ver / ocultar</span>
+                </summary>
+                <div class="px-3.5 pb-3 pt-1 space-y-2 border-t border-slate-200 bg-white">
+                  <div v-if="detalleCambios.length === 0" class="text-[11px] text-slate-400 py-2">
+                    Sin registros de cambio asociados.
+                  </div>
+                  <div
+                    v-for="(chg, cIdx) in detalleCambios"
+                    :key="chg.cambio_id || chg.id || cIdx"
+                    class="py-2 border-b border-slate-100 last:border-b-0 space-y-1"
+                  >
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                      <span
+                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border"
+                        :class="obtenerBadgeEvento(chg.accion).clases"
+                      >
+                        {{ obtenerBadgeEvento(chg.accion).etiqueta }}
+                      </span>
+                      <span class="text-[10px] text-slate-400">{{ formatearFechaCorta(chg.fecha) }} · {{ chg.usuario_email || 'Sistema' }}</span>
+                    </div>
+                    <div v-if="chg.campo" class="text-[11px] text-slate-600">
+                      Campo <strong class="text-slate-800">{{ chg.campo }}</strong>:
+                      <span class="text-slate-400">{{ chg.valor_anterior || '—' }}</span> →
+                      <span class="text-slate-900 font-semibold">{{ chg.valor_nuevo || '—' }}</span>
+                    </div>
+                    <div v-if="chg.detalle" class="text-[11px] text-slate-500">{{ chg.detalle }}</div>
+                  </div>
+                </div>
+              </details>
+            </template>
           </div>
         </div>
 
         <!-- 5. Footer con Botones de Acción Operativa -->
-        <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between shrink-0">
+        <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-2 shrink-0 flex-wrap">
           <button
             type="button"
             @click="$emit('close')"
@@ -249,19 +365,20 @@
               <span>{{ ticket.estado === 'Creado' ? 'Programar Visita' : 'Reprogramar' }}</span>
             </button>
 
-            <!-- Confirmar Visita & Novedad (Programado) -->
+            <!-- Confirmar Visita, Novedad y Posponer (Programado) -->
             <button
               v-if="ticket.estado === 'Programado' && authStore.can('editar')"
               type="button"
+              :disabled="enviandoAccion"
               @click="ejecutarConfirmarVisita"
-              class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs cursor-pointer transition-all whitespace-nowrap"
+              class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-xs cursor-pointer transition-all whitespace-nowrap"
             >
               Confirmar Visita
             </button>
             <button
               v-if="ticket.estado === 'Programado'"
               type="button"
-              @click="ejecutarNovedadVisita"
+              @click="abrirAccion('novedad')"
               class="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs cursor-pointer transition-all whitespace-nowrap"
             >
               Novedad
@@ -269,7 +386,7 @@
             <button
               v-if="ticket.estado === 'Programado' && authStore.can('editar')"
               type="button"
-              @click="ejecutarPosponer"
+              @click="abrirAccion('posponer')"
               class="px-3 py-2 rounded-xl bg-slate-700 hover:bg-slate-800 text-white font-bold text-xs cursor-pointer transition-all whitespace-nowrap"
             >
               Posponer
@@ -279,8 +396,9 @@
             <button
               v-if="['Programado', 'Pendiente', 'En Ruta'].includes(ticket.estado)"
               type="button"
+              :disabled="enviandoAccion"
               @click="cambiarEstado('Auditar')"
-              class="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs cursor-pointer transition-all shadow-xs flex items-center gap-1.5 whitespace-nowrap"
+              class="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white font-bold text-xs cursor-pointer transition-all shadow-xs flex items-center gap-1.5 whitespace-nowrap"
             >
               <CheckCircle2 class="w-3.5 h-3.5" />
               <span>Enviar a Auditoría</span>
@@ -290,7 +408,7 @@
             <button
               v-if="['REVISOR_SOPORTE', 'DEBUILT_PENDIENTE'].includes(ticket.estado) && authStore.can('subsanar')"
               type="button"
-              @click="ejecutarSubsanar"
+              @click="abrirAccion('subsanar')"
               class="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs cursor-pointer transition-all whitespace-nowrap"
             >
               Subsanar Evidencias
@@ -300,8 +418,9 @@
             <button
               v-if="(ticket.estado === 'Auditar' || ticket.estado === 'Auditoría') && authStore.can('aprobarAuditoria')"
               type="button"
+              :disabled="enviandoAccion"
               @click="cambiarEstado('Cerrado')"
-              class="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs cursor-pointer transition-all shadow-xs flex items-center gap-1.5 whitespace-nowrap"
+              class="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white font-bold text-xs cursor-pointer transition-all shadow-xs flex items-center gap-1.5 whitespace-nowrap"
             >
               <CheckCircle2 class="w-3.5 h-3.5" />
               <span>{{ Number(ticket.puntos || 0) > 0 ? 'Aprobar & Liquidar' : 'Aprobar Cierre' }}</span>
@@ -311,13 +430,176 @@
             <button
               v-if="ticket.estado !== 'Cancelado' && authStore.can('cancelar')"
               type="button"
-              @click="ejecutarCancelar"
+              @click="abrirAccion('cancelar')"
               class="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs cursor-pointer transition-all whitespace-nowrap"
             >
               Cancelar
             </button>
           </div>
         </div>
+      </div>
+    </div>
+
+    <!-- SUB-MODAL ESTRUCTURADO PARA ACCIONES (POSPONER / NOVEDAD / SUBSANAR / CANCELAR) -->
+    <div
+      v-if="accionActiva && ticket"
+      class="fixed inset-0 z-[9650] bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-3"
+      @click.self="cerrarAccion"
+    >
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full overflow-hidden font-mono text-xs">
+        <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+          <div>
+            <h4 class="font-bold text-sm text-slate-900">{{ tituloAccionActiva }}</h4>
+            <p class="text-[10px] text-slate-500">{{ ticket.numero_ticket }} · {{ ticket.cliente_nombre }}</p>
+          </div>
+          <button
+            type="button"
+            @click="cerrarAccion"
+            class="w-7 h-7 rounded-lg bg-white border border-slate-200 text-slate-400 hover:text-slate-700 cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+
+        <form @submit.prevent="confirmarAccionActiva" class="p-5 space-y-3.5">
+          <!-- POSPONER / EN ESPERA -->
+          <template v-if="accionActiva === 'posponer'">
+            <div class="space-y-2">
+              <label class="block text-[10px] font-bold uppercase text-slate-500">Tipo de pausa</label>
+              <label class="flex items-start gap-2.5 p-2.5 rounded-xl border cursor-pointer" :class="!formAccion.seAsistio ? 'border-orange-400 bg-orange-50/50' : 'border-slate-200'">
+                <input type="radio" :value="false" v-model="formAccion.seAsistio" class="mt-0.5" />
+                <div>
+                  <span class="font-bold text-slate-900 block">Posponer (sin desplazamiento)</span>
+                  <span class="text-[10px] text-slate-500">Estado destino: POSPONER</span>
+                </div>
+              </label>
+              <label class="flex items-start gap-2.5 p-2.5 rounded-xl border cursor-pointer" :class="formAccion.seAsistio ? 'border-amber-400 bg-amber-50/50' : 'border-slate-200'">
+                <input type="radio" :value="true" v-model="formAccion.seAsistio" class="mt-0.5" />
+                <div>
+                  <span class="font-bold text-slate-900 block">En Espera (visita parcial con avance)</span>
+                  <span class="text-[10px] text-slate-500">Estado destino: EN_ESPERA</span>
+                </div>
+              </label>
+            </div>
+
+            <div>
+              <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Motivo obligatorio *</label>
+              <textarea
+                v-model="formAccion.motivo"
+                rows="3"
+                required
+                placeholder="Describe el motivo de la posposición o espera..."
+                class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-sky-500 outline-none"
+              ></textarea>
+            </div>
+
+            <div>
+              <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Fecha sugerida (opcional)</label>
+              <input
+                v-model="formAccion.fechaSugerida"
+                type="date"
+                class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-sky-500 outline-none"
+              />
+            </div>
+          </template>
+
+          <!-- NOVEDAD DE VISITA -->
+          <template v-else-if="accionActiva === 'novedad'">
+            <div>
+              <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Descripción de la novedad *</label>
+              <textarea
+                v-model="formAccion.motivo"
+                rows="3"
+                required
+                placeholder="Ej: Cliente no contesta, acceso restringido, lluvia en zona..."
+                class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-amber-500 outline-none"
+              ></textarea>
+            </div>
+          </template>
+
+          <!-- SUBSANAR EVIDENCIAS -->
+          <template v-else-if="accionActiva === 'subsanar'">
+            <div>
+              <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Observación de subsanación *</label>
+              <textarea
+                v-model="formAccion.motivo"
+                rows="3"
+                required
+                placeholder="Describe las correcciones o soportes adjuntados..."
+                class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-sky-500 outline-none"
+              ></textarea>
+            </div>
+
+            <div>
+              <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Adjuntar evidencia (JPG, PNG, WEBP, PDF ≤ 5 MB)</label>
+              <input
+                type="file"
+                accept=".jpg,.jpeg,.png,.webp,.pdf"
+                @change="seleccionarArchivoSubsanar"
+                class="w-full text-[11px] file:mr-2 file:px-3 file:py-1.5 file:rounded-lg file:border-0 file:bg-sky-50 file:text-sky-700 file:font-bold"
+              />
+              <span v-if="archivoSubsanar" class="text-[10px] text-emerald-700 block mt-1">
+                Archivo listo: {{ archivoSubsanar.name }}
+              </span>
+            </div>
+
+            <div>
+              <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">URL adicional (opcional, https://)</label>
+              <input
+                v-model="formAccion.evidenciasUrl"
+                type="url"
+                placeholder="https://..."
+                class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-sky-500 outline-none"
+              />
+            </div>
+          </template>
+
+          <!-- CANCELAR (SOLO ADMIN) -->
+          <template v-else-if="accionActiva === 'cancelar'">
+            <div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-[11px]">
+              <strong>Atención:</strong> Cancelar esta orden cambia su estado a <strong>Cancelado</strong> y revierte sus puntos de liquidación a <strong>0</strong>.
+            </div>
+
+            <div>
+              <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Motivo de cancelación administrativa *</label>
+              <textarea
+                v-model="formAccion.motivo"
+                rows="3"
+                required
+                placeholder="Indica la justificación administrativa..."
+                class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-rose-500 outline-none"
+              ></textarea>
+            </div>
+
+            <label class="flex items-center gap-2 text-[11px] text-slate-700 cursor-pointer">
+              <input type="checkbox" v-model="formAccion.confirmacionExplicita" />
+              <span>Confirmo que deseo cancelar definitivamente esta orden.</span>
+            </label>
+          </template>
+
+          <div v-if="errorAccion" class="px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-[11px]">
+            {{ errorAccion }}
+          </div>
+
+          <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+            <button
+              type="button"
+              :disabled="enviandoAccion"
+              @click="cerrarAccion"
+              class="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 font-semibold cursor-pointer"
+            >
+              Volver
+            </button>
+            <button
+              type="submit"
+              :disabled="enviandoAccion"
+              class="px-4 py-2 rounded-xl text-white font-bold cursor-pointer disabled:opacity-50"
+              :class="accionActiva === 'cancelar' ? 'bg-rose-600 hover:bg-rose-700' : 'bg-[#0B132B] hover:bg-[#1B284F]'"
+            >
+              {{ enviandoAccion ? 'Procesando...' : textoBotonAccion }}
+            </button>
+          </div>
+        </form>
       </div>
     </div>
 
@@ -332,20 +614,27 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { api } from '@/services/api'
 import { useTeleOpsStore } from '@/stores/teleopsStore'
 import { useAuthStore } from '@/stores/auth'
 import { formatearEstadoLegible, obtenerBadgeEstado, normalizarPrioridad, obtenerPasoStepper } from '@/utils/ticketDisplay'
+import { obtenerBadgeEvento, extraerListaEvidencias, sanitizarUrlEvidencia } from '@/utils/eventDisplay'
 import MiniMapaModal from '@/components/modals/MiniMapaModal.vue'
+import EvidenceGallery from '@/components/modals/EvidenceGallery.vue'
 import type { Ticket } from '@/types'
 import {
   Layers,
   Wrench,
   Calendar,
-  Send,
-  CheckCircle2
+  CheckCircle2,
+  Upload
 } from 'lucide-vue-next'
+
+type TipoAccionModal = 'posponer' | 'novedad' | 'subsanar' | 'cancelar' | null
+
+const MAX_FILE_BYTES = 5 * 1024 * 1024
+const ALLOWED_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf'])
 
 const props = defineProps<{
   visible: boolean
@@ -354,8 +643,35 @@ const props = defineProps<{
 
 const emit = defineEmits(['close', 'actualizar', 'actualizado', 'programar'])
 const teleopsStore = useTeleOpsStore()
+const authStore = useAuthStore()
 
 const tabActiva = ref<'ficha' | 'diagnostico' | 'bitacora'>('ficha')
+const miniMapaAbierto = ref(false)
+const enviandoAccion = ref(false)
+
+// Estado detalle / trazabilidad (M5A)
+const cargandoDetalle = ref(false)
+const errorDetalle = ref('')
+const detalleTicket = ref<Record<string, any> | null>(null)
+const detalleAsignaciones = ref<any[]>([])
+const detalleCambios = ref<any[]>([])
+
+// Estado subida evidencias
+const subiendoEvidencia = ref(false)
+const errorEvidencia = ref('')
+const inputEvidenciaRef = ref<HTMLInputElement | null>(null)
+
+// Estado sub-modal estructurado
+const accionActiva = ref<TipoAccionModal>(null)
+const errorAccion = ref('')
+const archivoSubsanar = ref<File | null>(null)
+const formAccion = ref({
+  motivo: '',
+  seAsistio: false,
+  fechaSugerida: '',
+  evidenciasUrl: '',
+  confirmacionExplicita: false
+})
 
 const pasosCiclo = [
   { key: 'creado', label: 'Creado' },
@@ -365,9 +681,6 @@ const pasosCiclo = [
   { key: 'cerrado', label: 'Cerrado' }
 ]
 
-const authStore = useAuthStore()
-const miniMapaAbierto = ref(false)
-
 const pasoActualIdx = computed(() => {
   const info = obtenerPasoStepper(props.ticket?.estado)
   return Math.max(0, Math.min(4, info.paso))
@@ -375,6 +688,192 @@ const pasoActualIdx = computed(() => {
 
 const prioInfo = computed(() => normalizarPrioridad(props.ticket?.prioridad))
 const estadoBadge = computed(() => obtenerBadgeEstado(props.ticket?.estado))
+
+const puedeSubirEvidencia = computed(() => {
+  const rol = authStore.rolActivo
+  return rol !== 'BODEGA'
+})
+
+const evidenciasCombinadas = computed(() => {
+  const fuentes: string[] = []
+  if (detalleTicket.value?.evidencias_url) {
+    fuentes.push(...extraerListaEvidencias(detalleTicket.value.evidencias_url).map(i => i.url))
+  }
+  if (props.ticket?.evidencias_urls) {
+    fuentes.push(...extraerListaEvidencias(props.ticket.evidencias_urls).map(i => i.url))
+  }
+  for (const a of detalleAsignaciones.value) {
+    if (a?.evidencias_url) {
+      fuentes.push(...extraerListaEvidencias(a.evidencias_url).map(i => i.url))
+    }
+  }
+  return fuentes
+})
+
+const tituloAccionActiva = computed(() => {
+  switch (accionActiva.value) {
+    case 'posponer':
+      return 'Posponer / En Espera'
+    case 'novedad':
+      return 'Registrar Novedad de Visita'
+    case 'subsanar':
+      return 'Subsanar Evidencias'
+    case 'cancelar':
+      return 'Cancelar Orden Administrativamente'
+    default:
+      return ''
+  }
+})
+
+const textoBotonAccion = computed(() => {
+  switch (accionActiva.value) {
+    case 'posponer':
+      return formAccion.value.seAsistio ? 'Pasar a En Espera' : 'Confirmar Posposición'
+    case 'novedad':
+      return 'Registrar Novedad'
+    case 'subsanar':
+      return 'Enviar Subsanación'
+    case 'cancelar':
+      return 'Confirmar Cancelación'
+    default:
+      return 'Guardar'
+  }
+})
+
+watch(
+  () => [props.visible, props.ticket?.ticket_id] as const,
+  ([vis, id]) => {
+    if (vis && id) {
+      tabActiva.value = 'ficha'
+      accionActiva.value = null
+      errorEvidencia.value = ''
+      cargarDetalleTicket(false)
+    }
+  },
+  { immediate: true }
+)
+
+async function cargarDetalleTicket(forzar = false) {
+  if (!props.ticket?.ticket_id) return
+  if (cargandoDetalle.value && !forzar) return
+  cargandoDetalle.value = true
+  errorDetalle.value = ''
+  try {
+    const res = await api.getTicketDetalle(props.ticket.ticket_id)
+    detalleTicket.value = res.ticket || null
+    detalleAsignaciones.value = Array.isArray(res.asignaciones) ? res.asignaciones : []
+    detalleCambios.value = Array.isArray(res.cambios) ? res.cambios : []
+  } catch (err: any) {
+    errorDetalle.value = err?.message || 'No fue posible cargar la trazabilidad del ticket.'
+  } finally {
+    cargandoDetalle.value = false
+  }
+}
+
+function abrirTabTrazabilidad() {
+  tabActiva.value = 'bitacora'
+  if (detalleAsignaciones.value.length === 0 && !cargandoDetalle.value) {
+    cargarDetalleTicket(true)
+  }
+}
+
+function formatearFechaCorta(iso?: string | null): string {
+  if (!iso) return '—'
+  return String(iso).replace('T', ' ').slice(0, 16)
+}
+
+function leerArchivoABase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      const res = String(reader.result || '')
+      const commaIdx = res.indexOf(',')
+      resolve(commaIdx >= 0 ? res.slice(commaIdx + 1) : res)
+    }
+    reader.onerror = () => reject(new Error('No se pudo leer el archivo seleccionado.'))
+    reader.readAsDataURL(file)
+  })
+}
+
+function validarArchivoCliente(file: File): string | null {
+  if (!ALLOWED_MIMES.has(file.type)) {
+    return 'Tipo de archivo no permitido. Usa JPG, PNG, WEBP o PDF.'
+  }
+  if (file.size > MAX_FILE_BYTES) {
+    return 'El archivo supera el límite máximo de 5 MB.'
+  }
+  return null
+}
+
+async function manejarArchivoEvidencia(ev: Event) {
+  const input = ev.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file || !props.ticket) return
+
+  errorEvidencia.value = ''
+  const errVal = validarArchivoCliente(file)
+  if (errVal) {
+    errorEvidencia.value = errVal
+    input.value = ''
+    return
+  }
+
+  subiendoEvidencia.value = true
+  try {
+    const base64 = await leerArchivoABase64(file)
+    await api.subirEvidenciaTicket(props.ticket.ticket_id, {
+      nombre: file.name,
+      mime: file.type,
+      base64
+    })
+    window.dispatchEvent(new CustomEvent('teleops:toast', { detail: { mensaje: `Evidencia "${file.name}" cargada correctamente.` } }))
+    await cargarDetalleTicket(true)
+    teleopsStore.invalidateAfterMutation('tickets')
+  } catch (err: any) {
+    errorEvidencia.value = err?.message || 'Error al subir la evidencia.'
+  } finally {
+    subiendoEvidencia.value = false
+    if (inputEvidenciaRef.value) inputEvidenciaRef.value.value = ''
+  }
+}
+
+function abrirAccion(tipo: Exclude<TipoAccionModal, null>) {
+  accionActiva.value = tipo
+  errorAccion.value = ''
+  archivoSubsanar.value = null
+  formAccion.value = {
+    motivo: tipo === 'subsanar' ? 'Evidencias subsanadas y verificadas' : '',
+    seAsistio: false,
+    fechaSugerida: '',
+    evidenciasUrl: '',
+    confirmacionExplicita: false
+  }
+}
+
+function cerrarAccion() {
+  if (enviandoAccion.value) return
+  accionActiva.value = null
+  errorAccion.value = ''
+  archivoSubsanar.value = null
+}
+
+function seleccionarArchivoSubsanar(ev: Event) {
+  const input = ev.target as HTMLInputElement
+  const file = input.files?.[0] || null
+  errorAccion.value = ''
+  if (!file) {
+    archivoSubsanar.value = null
+    return
+  }
+  const errVal = validarArchivoCliente(file)
+  if (errVal) {
+    errorAccion.value = errVal
+    archivoSubsanar.value = null
+    input.value = ''
+    return
+  }
+  archivoSubsanar.value = file
+}
 
 function notificarYRefrescar(mensaje: string) {
   teleopsStore.invalidateAfterMutation('tickets')
@@ -385,68 +884,89 @@ function notificarYRefrescar(mensaje: string) {
   emit('close')
 }
 
+async function confirmarAccionActiva() {
+  if (!props.ticket || !accionActiva.value || enviandoAccion.value) return
+  errorAccion.value = ''
+  const motivo = formAccion.value.motivo.trim()
+  if (!motivo) {
+    errorAccion.value = 'Debes ingresar un motivo u observación.'
+    return
+  }
+
+  if (accionActiva.value === 'cancelar' && !formAccion.value.confirmacionExplicita) {
+    errorAccion.value = 'Marca la casilla de confirmación explícita para cancelar.'
+    return
+  }
+
+  enviandoAccion.value = true
+  try {
+    if (accionActiva.value === 'novedad') {
+      await api.registrarNovedadVisita(props.ticket.ticket_id, motivo)
+      accionActiva.value = null
+      notificarYRefrescar(`Novedad registrada en ${props.ticket.numero_ticket || props.ticket.ticket_id}.`)
+    } else if (accionActiva.value === 'posponer') {
+      const estadoDestino = formAccion.value.seAsistio ? 'EN_ESPERA' : 'POSPONER'
+      const motivoFinal = formAccion.value.fechaSugerida
+        ? `${motivo} (Fecha sugerida: ${formAccion.value.fechaSugerida})`
+        : motivo
+      await api.posponerTicket(props.ticket.ticket_id, {
+        estadoDestino,
+        seAsistio: formAccion.value.seAsistio,
+        motivoPendiente: motivoFinal
+      })
+      props.ticket.estado = estadoDestino as any
+      accionActiva.value = null
+      notificarYRefrescar(`Orden actualizada a ${formatearEstadoLegible(estadoDestino)}.`)
+    } else if (accionActiva.value === 'subsanar') {
+      const urlsSubsanadas: string[] = []
+      if (archivoSubsanar.value) {
+        const base64 = await leerArchivoABase64(archivoSubsanar.value)
+        const up = await api.subirEvidenciaTicket(props.ticket.ticket_id, {
+          nombre: archivoSubsanar.value.name,
+          mime: archivoSubsanar.value.type,
+          base64
+        })
+        if (up?.url) urlsSubsanadas.push(up.url)
+      }
+      if (formAccion.value.evidenciasUrl.trim()) {
+        const urlSegura = sanitizarUrlEvidencia(formAccion.value.evidenciasUrl)
+        if (!urlSegura) {
+          errorAccion.value = 'La URL de evidencia debe iniciar por https:// o /uploads/.'
+          return
+        }
+        urlsSubsanadas.push(urlSegura)
+      }
+      await api.subsanarTicket(props.ticket.ticket_id, {
+        observacion: motivo,
+        evidenciasUrl: urlsSubsanadas.length > 0 ? urlsSubsanadas.join('\n') : undefined
+      })
+      props.ticket.estado = 'Auditar'
+      accionActiva.value = null
+      notificarYRefrescar(`Evidencias subsanadas. Orden devuelta a ${formatearEstadoLegible('Auditar')}.`)
+    } else if (accionActiva.value === 'cancelar') {
+      await api.cancelarTicket(props.ticket.ticket_id, motivo)
+      props.ticket.estado = 'Cancelado' as any
+      props.ticket.puntos = 0
+      accionActiva.value = null
+      notificarYRefrescar(`Orden ${props.ticket.numero_ticket || props.ticket.ticket_id} cancelada.`)
+    }
+  } catch (err: any) {
+    errorAccion.value = err?.message || 'Error ejecutando la acción operativa.'
+  } finally {
+    enviandoAccion.value = false
+  }
+}
+
 async function ejecutarConfirmarVisita() {
-  if (!props.ticket) return
+  if (!props.ticket || enviandoAccion.value) return
+  enviandoAccion.value = true
   try {
     await api.confirmarVisita(props.ticket.ticket_id, 'Visita confirmada desde SmartHub')
     notificarYRefrescar(`Visita confirmada en orden ${props.ticket.numero_ticket || props.ticket.ticket_id}.`)
   } catch (err: any) {
     window.dispatchEvent(new CustomEvent('teleops:toast', { detail: { mensaje: err?.message || 'Error al confirmar visita' } }))
-  }
-}
-
-async function ejecutarNovedadVisita() {
-  if (!props.ticket) return
-  const motivo = window.prompt('Describe la novedad de visita:')
-  if (!motivo || !motivo.trim()) return
-  try {
-    await api.registrarNovedadVisita(props.ticket.ticket_id, motivo.trim())
-    notificarYRefrescar(`Novedad registrada en ${props.ticket.numero_ticket || props.ticket.ticket_id}.`)
-  } catch (err: any) {
-    window.dispatchEvent(new CustomEvent('teleops:toast', { detail: { mensaje: err?.message || 'Error al registrar novedad' } }))
-  }
-}
-
-async function ejecutarPosponer() {
-  if (!props.ticket) return
-  const motivo = window.prompt('Motivo de posposición / espera:')
-  if (!motivo || !motivo.trim()) return
-  const seAsistio = window.confirm('¿El técnico alcanzó a asistir parcialmente a sitio? (Aceptar = En Espera con avance / Cancelar = Posponer sin desplazamiento)')
-  const estadoDestino = seAsistio ? 'EN_ESPERA' : 'POSPONER'
-  try {
-    await api.posponerTicket(props.ticket.ticket_id, { estadoDestino, seAsistio, motivoPendiente: motivo.trim() })
-    props.ticket.estado = estadoDestino
-    notificarYRefrescar(`Orden actualizada a ${formatearEstadoLegible(estadoDestino)}.`)
-  } catch (err: any) {
-    window.dispatchEvent(new CustomEvent('teleops:toast', { detail: { mensaje: err?.message || 'Error al posponer orden' } }))
-  }
-}
-
-async function ejecutarSubsanar() {
-  if (!props.ticket) return
-  const url = window.prompt('URL https:// de evidencia subsanada (opcional):') || ''
-  const obs = window.prompt('Observación de subsanación:') || 'Evidencias subsanadas'
-  try {
-    await api.subsanarTicket(props.ticket.ticket_id, { observacion: obs.trim(), evidenciasUrl: url.trim() || undefined })
-    props.ticket.estado = 'Auditar'
-    notificarYRefrescar(`Evidencias subsanadas. Orden devuelta a ${formatearEstadoLegible('Auditar')}.`)
-  } catch (err: any) {
-    window.dispatchEvent(new CustomEvent('teleops:toast', { detail: { mensaje: err?.message || 'Error al subsanar evidencias' } }))
-  }
-}
-
-async function ejecutarCancelar() {
-  if (!props.ticket) return
-  if (!window.confirm('¿Confirmas cancelar esta orden? Si estaba cerrada, sus puntos se revertirán a 0.')) return
-  const motivo = window.prompt('Motivo de cancelación administrativa:')
-  if (!motivo || !motivo.trim()) return
-  try {
-    await api.cancelarTicket(props.ticket.ticket_id, motivo.trim())
-    props.ticket.estado = 'Cancelado'
-    props.ticket.puntos = 0
-    notificarYRefrescar(`Orden ${props.ticket.numero_ticket || props.ticket.ticket_id} cancelada.`)
-  } catch (err: any) {
-    window.dispatchEvent(new CustomEvent('teleops:toast', { detail: { mensaje: err?.message || 'Error al cancelar orden' } }))
+  } finally {
+    enviandoAccion.value = false
   }
 }
 
@@ -455,14 +975,11 @@ function copiarTelefono(tel: string) {
   window.dispatchEvent(new CustomEvent('teleops:toast', { detail: { mensaje: 'Teléfono copiado: ' + tel } }))
 }
 
-function abrirEvidencia(url: string) {
-  window.open(url, '_blank')
-}
-
 async function cambiarEstado(nuevoEstado: string) {
-  if (!props.ticket) return
+  if (!props.ticket || enviandoAccion.value) return
+  enviandoAccion.value = true
   const prevEstado = props.ticket.estado
-  props.ticket.estado = nuevoEstado
+  props.ticket.estado = nuevoEstado as any
   teleopsStore.upsertTickets([props.ticket], true)
   try {
     if (nuevoEstado === 'Auditar') {
@@ -481,6 +998,8 @@ async function cambiarEstado(nuevoEstado: string) {
     props.ticket.estado = prevEstado
     teleopsStore.upsertTickets([props.ticket], true)
     window.dispatchEvent(new CustomEvent('teleops:toast', { detail: { mensaje: 'Error actualizando estado: ' + (err?.message || 'Error de red') } }))
+  } finally {
+    enviandoAccion.value = false
   }
 }
 </script>

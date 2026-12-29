@@ -10,15 +10,15 @@
 
       <!-- Acciones de Cabecera -->
       <div class="flex items-center gap-2.5 flex-wrap">
-        <!-- Botón Bitácora en Vivo -->
+        <!-- Botón Bitácora Global de Despacho -->
         <button 
-          @click="mostrarBitacora = true"
+          @click="abrirBitacoraGlobal"
           type="button"
           class="h-9 px-3 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200/90 rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-2xs transition-all cursor-pointer"
-          title="Ver bitácora de interacciones de despacho en vivo"
+          title="Ver Bitácora Global de Despacho"
         >
-          <span class="material-symbols-outlined text-[16px] text-sky-700">history</span>
-          <span class="hidden md:inline">Bitácora en Vivo</span>
+          <History class="w-4 h-4 text-sky-700" />
+          <span class="max-sm:hidden inline">Bitácora Global</span>
         </button>
 
         <!-- Botón de Recarga -->
@@ -325,16 +325,28 @@
     </div>
 
     <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 w-full items-stretch mb-3">
-      <TicketCard
+      <div
         v-for="t in ticketsFiltrados"
         :key="t.ticket_id"
-        :ticket="t"
-        contexto="programacion"
-        @despachar="abrirAsignacion(t)"
-        @reagendar="abrirAsignacion(t)"
-        @abrir-smarthub="abrirSmartHub(t)"
-        @abrir-frecuencias="nav.navegarA('frecuencias')"
-      />
+        class="flex flex-col gap-1.5"
+      >
+        <TicketCard
+          :ticket="t"
+          contexto="programacion"
+          @despachar="abrirAsignacion(t)"
+          @reagendar="abrirAsignacion(t)"
+          @abrir-smarthub="abrirSmartHub(t)"
+          @abrir-frecuencias="nav.navegarA('frecuencias')"
+        />
+        <button
+          type="button"
+          @click="abrirTrazaTicket(t)"
+          class="w-full py-1.5 px-3 rounded-xl bg-slate-50 hover:bg-blue-50 border border-slate-200 hover:border-blue-300 text-slate-700 hover:text-blue-800 text-[11px] font-mono font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+        >
+          <History class="w-3.5 h-3.5 text-sky-700" />
+          <span>Ver traza</span>
+        </button>
+      </div>
     </div>
 
     <!-- DRAWER LATERAL DE FILTROS PROGRAMACIÓN & CUADRILLAS -->
@@ -481,6 +493,232 @@
       @close="modalSmartHubVisible = false"
       @actualizado="cargarDatos"
     />
+
+    <!-- MODAL BITÁCORA GLOBAL DE DESPACHO -->
+    <Teleport to="body">
+      <div
+        v-if="mostrarBitacora"
+        class="fixed inset-0 z-[9550] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
+        @click.self="mostrarBitacora = false"
+      >
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-4xl w-full overflow-hidden flex flex-col max-h-[90vh] font-mono text-xs">
+          <div class="px-5 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
+            <div class="flex items-center gap-2.5">
+              <div class="w-9 h-9 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 flex items-center justify-center shrink-0">
+                <History class="w-5 h-5" />
+              </div>
+              <div>
+                <div class="flex items-center gap-2">
+                  <h3 class="text-sm font-bold text-slate-900">Bitácora Global de Despacho</h3>
+                  <span class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[10px] font-bold">
+                    {{ bitacoraFiltrada.length }}
+                  </span>
+                </div>
+                <p class="text-[11px] text-slate-500">Eventos operativos de programación, visitas, auditoría y novedades</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              @click="mostrarBitacora = false"
+              class="w-8 h-8 rounded-lg bg-white border border-slate-200 text-slate-400 hover:text-slate-700 flex items-center justify-center cursor-pointer"
+            >
+              <X class="w-4 h-4" />
+            </button>
+          </div>
+
+          <!-- Filtros de Bitácora Global -->
+          <div class="px-5 py-3 bg-white border-b border-slate-100 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0">
+            <div class="relative flex-1">
+              <Search class="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+              <input
+                v-model="busquedaBitacora"
+                type="text"
+                placeholder="Buscar por ticket, entidad, técnico u observación..."
+                class="w-full h-9 pl-8 pr-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-sky-600 outline-none text-xs"
+              />
+            </div>
+            <select
+              v-model="filtroEventoBitacora"
+              @change="cargarBitacoraGlobal"
+              class="h-9 px-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-sky-600 outline-none text-xs"
+            >
+              <option value="">Todos los eventos ({{ EVENTOS_DESPACHO.length }})</option>
+              <option v-for="ev in EVENTOS_DESPACHO" :key="ev.codigo" :value="ev.codigo">
+                {{ ev.etiqueta }}
+              </option>
+            </select>
+            <button
+              type="button"
+              :disabled="cargandoBitacora"
+              @click="cargarBitacoraGlobal"
+              class="h-9 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-bold flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+            >
+              <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': cargandoBitacora }" />
+              <span>Refrescar</span>
+            </button>
+          </div>
+
+          <!-- Lista de Eventos -->
+          <div class="p-5 overflow-y-auto flex-1 space-y-2.5 bg-slate-50/40">
+            <div v-if="cargandoBitacora && bitacoraEventos.length === 0" class="py-10 text-center text-slate-500">
+              Cargando bitácora global de despacho...
+            </div>
+            <div
+              v-else-if="errorBitacora"
+              class="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 flex items-center justify-between gap-2"
+            >
+              <span>{{ errorBitacora }}</span>
+              <button
+                type="button"
+                @click="cargarBitacoraGlobal"
+                class="px-3 py-1 rounded-lg bg-white border border-rose-300 text-rose-700 font-bold cursor-pointer"
+              >
+                Reintentar
+              </button>
+            </div>
+            <div
+              v-else-if="bitacoraFiltrada.length === 0"
+              class="py-10 text-center rounded-xl border border-dashed border-slate-200 bg-white text-slate-400"
+            >
+              No hay eventos registrados para el filtro seleccionado.
+            </div>
+            <div
+              v-else
+              v-for="(item, idx) in bitacoraFiltrada"
+              :key="item.asignacion_id || idx"
+              class="p-3.5 rounded-xl border border-slate-200 bg-white space-y-1.5 shadow-2xs"
+            >
+              <div class="flex items-center justify-between gap-2 flex-wrap">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span
+                    class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold border"
+                    :class="obtenerBadgeEvento(item.evento).clases"
+                  >
+                    <span class="w-1.5 h-1.5 rounded-full" :class="obtenerBadgeEvento(item.evento).punto"></span>
+                    {{ obtenerBadgeEvento(item.evento).etiqueta }}
+                  </span>
+                  <span class="font-bold text-slate-900">{{ item.ticket_id }}</span>
+                  <span v-if="item.entidad_nombre" class="text-slate-600 truncate max-w-xs">· {{ item.entidad_nombre }}</span>
+                </div>
+                <span class="text-[10px] text-slate-400">
+                  {{ String(item.fecha_registro || '').replace('T', ' ').slice(0, 16) || '—' }}
+                </span>
+              </div>
+              <div class="text-[11px] text-slate-600 flex items-center gap-3 flex-wrap">
+                <span v-if="item.tecnico_nombre">👷 {{ item.tecnico_nombre }}</span>
+                <span v-if="item.fecha_programada">📅 {{ item.fecha_programada }} {{ item.hora_programada || '' }}</span>
+                <span v-if="item.zona">📍 {{ item.zona }}</span>
+                <span v-if="item.creado_por" class="text-slate-400">por {{ item.creado_por }}</span>
+              </div>
+              <p v-if="item.observacion" class="text-[11px] text-slate-700 bg-slate-50 px-2.5 py-1.5 rounded-lg">
+                {{ item.observacion }}
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- MODAL TRAZA INDIVIDUAL POR TICKET -->
+      <div
+        v-if="trazaTicket"
+        class="fixed inset-0 z-[9560] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
+        @click.self="cerrarTrazaTicket"
+      >
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-2xl w-full overflow-hidden flex flex-col max-h-[88vh] font-mono text-xs">
+          <div class="px-5 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <h3 class="text-sm font-bold text-slate-900">Trazabilidad {{ trazaTicket.numero_ticket }}</h3>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 text-slate-700">
+                  {{ trazaAsignaciones.length }} eventos
+                </span>
+              </div>
+              <p class="text-[11px] text-slate-500 truncate mt-0.5">{{ trazaTicket.cliente_nombre }} · {{ trazaTicket.actividad }}</p>
+            </div>
+            <button
+              type="button"
+              @click="cerrarTrazaTicket"
+              class="w-8 h-8 rounded-lg bg-white border border-slate-200 text-slate-400 hover:text-slate-700 flex items-center justify-center cursor-pointer"
+            >
+              <X class="w-4 h-4" />
+            </button>
+          </div>
+
+          <div class="p-5 overflow-y-auto flex-1 space-y-3">
+            <div v-if="cargandoTraza" class="py-8 text-center text-slate-500">
+              Consultando línea de tiempo del ticket...
+            </div>
+            <div
+              v-else-if="errorTraza"
+              class="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 flex items-center justify-between gap-2"
+            >
+              <span>{{ errorTraza }}</span>
+              <button
+                type="button"
+                @click="abrirTrazaTicket(trazaTicket)"
+                class="px-3 py-1 rounded-lg bg-white border border-rose-300 text-rose-700 font-bold cursor-pointer"
+              >
+                Reintentar
+              </button>
+            </div>
+            <template v-else>
+              <div
+                v-if="trazaAsignaciones.length === 0"
+                class="py-8 text-center rounded-xl border border-dashed border-slate-200 bg-slate-50 text-slate-400"
+              >
+                Sin eventos de despacho registrados aún para esta orden.
+              </div>
+              <div v-else class="space-y-2.5 border-l-2 border-slate-200 pl-4 ml-2">
+                <div
+                  v-for="(asig, idx) in trazaAsignaciones"
+                  :key="asig.asignacion_id || idx"
+                  class="p-3 rounded-xl border border-slate-200 bg-white space-y-1.5"
+                >
+                  <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <span
+                      class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold border"
+                      :class="obtenerBadgeEvento(asig.evento).clases"
+                    >
+                      <span class="w-1.5 h-1.5 rounded-full" :class="obtenerBadgeEvento(asig.evento).punto"></span>
+                      {{ obtenerBadgeEvento(asig.evento).etiqueta }}
+                    </span>
+                    <span class="text-[10px] text-slate-400">
+                      {{ String(asig.fecha_registro || '').replace('T', ' ').slice(0, 16) || '—' }}
+                    </span>
+                  </div>
+                  <div class="text-[11px] text-slate-700 flex items-center gap-3 flex-wrap">
+                    <span v-if="asig.tecnico_nombre">👷 {{ asig.tecnico_nombre }}</span>
+                    <span v-if="asig.fecha_programada">📅 {{ asig.fecha_programada }} {{ asig.hora_programada || '' }}</span>
+                    <span v-if="asig.creado_por" class="text-slate-400">por {{ asig.creado_por }}</span>
+                  </div>
+                  <p v-if="asig.observacion" class="text-[11px] text-slate-600 bg-slate-50 px-2.5 py-1.5 rounded-lg">
+                    {{ asig.observacion }}
+                  </p>
+                  <EvidenceGallery v-if="asig.evidencias_url" :evidencias="asig.evidencias_url" />
+                </div>
+              </div>
+
+              <details v-if="trazaCambios.length > 0" class="rounded-xl border border-slate-200 bg-slate-50/70 overflow-hidden mt-3">
+                <summary class="px-3.5 py-2.5 cursor-pointer font-bold text-[11px] text-slate-700">
+                  Registro de cambios ({{ trazaCambios.length }})
+                </summary>
+                <div class="px-3.5 pb-3 pt-1 bg-white border-t border-slate-200 space-y-2">
+                  <div v-for="(chg, cIdx) in trazaCambios" :key="chg.cambio_id || cIdx" class="py-1.5 border-b border-slate-100 last:border-b-0">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border" :class="obtenerBadgeEvento(chg.accion).clases">
+                        {{ obtenerBadgeEvento(chg.accion).etiqueta }}
+                      </span>
+                      <span class="text-[10px] text-slate-400">{{ String(chg.fecha || '').replace('T', ' ').slice(0, 16) }}</span>
+                    </div>
+                    <div v-if="chg.detalle" class="text-[11px] text-slate-600 mt-1">{{ chg.detalle }}</div>
+                  </div>
+                </div>
+              </details>
+            </template>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -493,6 +731,8 @@ import type { Ticket } from '@/types'
 import TicketCard from '@/components/tickets/TicketCard.vue'
 import ModalAsignar from '@/components/modals/ModalAsignar.vue'
 import SmartHubModal from '@/components/modals/SmartHubModal.vue'
+import EvidenceGallery from '@/components/modals/EvidenceGallery.vue'
+import { EVENTOS_DESPACHO, obtenerBadgeEvento } from '@/utils/eventDisplay'
 import { 
   History, 
   RefreshCw, 
@@ -527,6 +767,26 @@ const filtroTecnico = ref('')
 
 const mostrarDrawerFiltros = ref(false)
 const mostrarBitacora = ref(false)
+const cargandoBitacora = ref(false)
+const errorBitacora = ref('')
+const bitacoraEventos = ref<any[]>([])
+const filtroEventoBitacora = ref('')
+const busquedaBitacora = ref('')
+
+const trazaTicket = ref<Ticket | null>(null)
+const cargandoTraza = ref(false)
+const errorTraza = ref('')
+const trazaAsignaciones = ref<any[]>([])
+const trazaCambios = ref<any[]>([])
+
+const bitacoraFiltrada = computed(() => {
+  const q = busquedaBitacora.value.trim().toLowerCase()
+  if (!q) return bitacoraEventos.value
+  return bitacoraEventos.value.filter(ev => {
+    const txt = `${ev.ticket_id || ''} ${ev.entidad_nombre || ''} ${ev.tecnico_nombre || ''} ${ev.observacion || ''} ${obtenerBadgeEvento(ev.evento).etiqueta}`.toLowerCase()
+    return txt.includes(q)
+  })
+})
 
 const modalAsignarVisible = ref(false)
 const modalSmartHubVisible = ref(false)
@@ -684,6 +944,51 @@ function abrirAsignacion(t: Ticket) {
 function abrirSmartHub(t: Ticket) {
   ticketSeleccionado.value = t
   modalSmartHubVisible.value = true
+}
+
+async function abrirBitacoraGlobal() {
+  mostrarBitacora.value = true
+  await cargarBitacoraGlobal()
+}
+
+async function cargarBitacoraGlobal() {
+  cargandoBitacora.value = true
+  errorBitacora.value = ''
+  try {
+    const res = await api.getBitacoraDespacho({
+      evento: filtroEventoBitacora.value || undefined,
+      limite: 150
+    })
+    bitacoraEventos.value = Array.isArray(res.eventos) ? res.eventos : []
+  } catch (err: any) {
+    errorBitacora.value = err?.message || 'No fue posible consultar la Bitácora Global de Despacho.'
+  } finally {
+    cargandoBitacora.value = false
+  }
+}
+
+async function abrirTrazaTicket(t: Ticket) {
+  trazaTicket.value = t
+  cargandoTraza.value = true
+  errorTraza.value = ''
+  trazaAsignaciones.value = []
+  trazaCambios.value = []
+  try {
+    const res = await api.getTicketDetalle(t.ticket_id)
+    trazaAsignaciones.value = Array.isArray(res.asignaciones) ? res.asignaciones : []
+    trazaCambios.value = Array.isArray(res.cambios) ? res.cambios : []
+  } catch (err: any) {
+    errorTraza.value = err?.message || 'No fue posible cargar la traza de esta orden.'
+  } finally {
+    cargandoTraza.value = false
+  }
+}
+
+function cerrarTrazaTicket() {
+  trazaTicket.value = null
+  trazaAsignaciones.value = []
+  trazaCambios.value = []
+  errorTraza.value = ''
 }
 
 async function cargarDatos() {
