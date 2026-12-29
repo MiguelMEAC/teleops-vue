@@ -639,12 +639,15 @@
             <div>
               <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Ancho de Canal (MHz):</label>
               <select v-model.number="formAP.canal_mhz" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs font-semibold text-slate-800">
+                <option :value="5">5 MHz</option>
                 <option :value="10">10 MHz</option>
                 <option :value="20">20 MHz</option>
                 <option :value="30">30 MHz</option>
                 <option :value="40">40 MHz</option>
                 <option :value="50">50 MHz</option>
+                <option :value="60">60 MHz</option>
                 <option :value="80">80 MHz</option>
+                <option :value="160">160 MHz</option>
               </select>
             </div>
             <div>
