@@ -44,6 +44,18 @@ export interface ApiClient {
   getHistorialVehiculoFlota(vehiculoId: string): Promise<{ ok: boolean; jornadas: any[]; tanqueadas: any[] }>
   eliminarJornadaFlota(jornadaId: string): Promise<{ ok: boolean; vehiculos?: any[] }>
   eliminarTanqueadaFlota(tanqueadaId: string): Promise<{ ok: boolean; vehiculos?: any[] }>
+  editarJornadaFlota(
+    jornadaId: string,
+    datos: { fecha?: string; km_inicial?: number; km_final?: number | null; observaciones?: string }
+  ): Promise<{ ok: boolean; jornada?: any; vehiculos?: any[]; error?: string }>
+  editarTanqueadaFlota(
+    tanqueadaId: string,
+    datos: { fecha?: string; km_odometro?: number | null; galones?: number; valor_total?: number; valor_cop?: number; estacion_servicio?: string; observaciones?: string }
+  ): Promise<{ ok: boolean; tanqueada?: any; vehiculos?: any[]; error?: string }>
+  reasignarTecnicoVehiculoFlota(
+    vehiculoId: string,
+    datos: { tecnico_id: string; tecnico_nombre?: string; tecnico_secundario_id?: string; tecnico_secundario_nombre?: string }
+  ): Promise<{ ok: boolean; vehiculo?: any; vehiculos?: any[]; error?: string }>
   getReporteGlobalFlota(desde: string, hasta: string): Promise<{ ok: boolean; desde: string; hasta: string; resumen: any; porVehiculo: any[] }>
 
   // Catálogos Maestros & Reportes

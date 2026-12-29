@@ -23,7 +23,7 @@ import {
   ahoraBogotaIso,
   hoyBogotaYmd
 } from './workflow'
-import { operacionRouter } from './operacion'
+import { operacionRouter, obtenerVehiculosEnriquecidos } from './operacion'
 import { evidenciasRouter } from './evidencias'
 
 export const app = express()
@@ -1568,70 +1568,7 @@ app.delete('/api/frecuencias/:id', async (req, res) => {
 // ============================================================
 // 5. FLOTA & COMBUSTIBLE (ESPEJO 1:1 DE Modulo_Combustible.gs)
 // ============================================================
-
-async function obtenerVehiculosEnriquecidos() {
-  const hoy = hoyColombiaYMD()
-  const mesPrefix = hoy.slice(0, 7)
-
-  const vRes = await db.execute('SELECT * FROM flota_vehiculos WHERE activo = 1 ORDER BY placa ASC')
-  const jRes = await db.execute('SELECT * FROM flota_jornadas ORDER BY fecha DESC, jornada_id DESC')
-  const tRes = await db.execute('SELECT * FROM flota_tanqueadas ORDER BY fecha DESC, tanqueada_id DESC')
-
-  return vRes.rows.map(v => {
-    const id = String(v.vehiculo_id)
-    const jVeh = jRes.rows.filter(j => String(j.vehiculo_id) === id)
-    const tVeh = tRes.rows.filter(t => String(t.vehiculo_id) === id)
-
-    const kmMes = jVeh
-      .filter(j => String(j.fecha || '').startsWith(mesPrefix))
-      .reduce((acc, j) => acc + Number(j.recorrido || 0), 0)
-
-    const tMes = tVeh.filter(t => String(t.fecha || '').startsWith(mesPrefix))
-    const gastoMes = tMes.reduce((acc, t) => acc + Number(t.valor_cop || 0), 0)
-    const galonesMes = tMes.reduce((acc, t) => acc + Number(t.galones || 0), 0)
-    const rendimientoKmGal = galonesMes > 0 && kmMes > 0 ? Number((kmMes / galonesMes).toFixed(1)) : 0
-
-    const jHoy = jVeh.find(j => String(j.fecha) === hoy)
-    let estadoJornadaHoy = 'SIN_INICIAR'
-    let jornadaHoyInicial = 0
-    let jornadaHoyFinal = 0
-
-    if (jHoy) {
-      jornadaHoyInicial = Number(jHoy.km_inicial || 0)
-      if (jHoy.estado === 'CERRADA' || jHoy.km_final != null) {
-        estadoJornadaHoy = 'CERRADA'
-        jornadaHoyFinal = Number(jHoy.km_final || 0)
-      } else {
-        estadoJornadaHoy = 'EN_RUTA'
-      }
-    }
-
-    const jAbiertaPrevia = jVeh.find(j => String(j.fecha) !== hoy && j.estado === 'ABIERTA')
-
-    return {
-      vehiculo_id: id,
-      placa: String(v.placa || ''),
-      nombre_identificador: String(v.nombre_identificador || v.placa || ''),
-      marca_modelo: String(v.marca_modelo || ''),
-      tipo: String(v.tipo || 'MOTO').toUpperCase(),
-      zona_base: String(v.zona_base || 'BUCARAMANGA'),
-      tecnico_id: String(v.tecnico_id || 'SIN_ASIGNAR'),
-      tecnico_nombre: String(v.tecnico_nombre || 'Sin Asignar'),
-      tecnico_secundario_id: v.tecnico_secundario_id ? String(v.tecnico_secundario_id) : '',
-      tecnico_secundario_nombre: v.tecnico_secundario_nombre ? String(v.tecnico_secundario_nombre) : '',
-      kilometraje_inicial: Number(v.kilometraje_inicial || 0),
-      kilometraje_actual: Number(v.kilometraje_actual || 0),
-      km_mes: kmMes,
-      gasto_mes: gastoMes,
-      galones_mes: Number(galonesMes.toFixed(2)),
-      rendimiento_km_galon: rendimientoKmGal,
-      estado_jornada_hoy: estadoJornadaHoy,
-      jornada_hoy_inicial: jornadaHoyInicial,
-      jornada_hoy_final: jornadaHoyFinal,
-      jornada_abierta_previa: jAbiertaPrevia ? { fecha: jAbiertaPrevia.fecha, km_inicial: jAbiertaPrevia.km_inicial } : null
-    }
-  })
-}
+// obtenerVehiculosEnriquecidos importada desde ./operacion
 
 app.get('/api/flota/vehiculos', async (_req, res) => {
   try {

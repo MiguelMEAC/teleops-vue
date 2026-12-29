@@ -10,7 +10,8 @@ import {
   validarTransicion,
   registrarAsignacion,
   registrarCambioAudit,
-  ahoraBogotaIso
+  ahoraBogotaIso,
+  hoyBogotaYmd
 } from './workflow'
 
 export const operacionRouter = Router()
@@ -18,8 +19,102 @@ export const operacionRouter = Router()
 const ROLES_REPORTES = ['ADMIN', 'JEFE_SOPORTE', 'JEFE_NOC', 'PROGRAMACION', 'TECNICO'] as const
 const ROLES_CATALOGOS_READ = ['ADMIN', 'JEFE_SOPORTE', 'JEFE_NOC', 'PROGRAMACION', 'SOPORTE', 'NOC'] as const
 const ROLES_FLOTA = ['ADMIN', 'SOPORTE', 'JEFE_SOPORTE', 'PROGRAMACION'] as const
+const ROLES_FLOTA_EDICION = ['ADMIN', 'JEFE_SOPORTE'] as const
 const ROLES_RF = ['ADMIN', 'JEFE_NOC', 'NOC', 'JEFE_SOPORTE', 'PROGRAMACION'] as const
 const ROLES_BODEGA = ['ADMIN', 'BODEGA', 'PROGRAMACION', 'JEFE_SOPORTE', 'JEFE_NOC'] as const
+
+export async function obtenerVehiculosEnriquecidos() {
+  const hoy = hoyBogotaYmd()
+  const mesPrefix = hoy.slice(0, 7)
+
+  const vRes = await db.execute('SELECT * FROM flota_vehiculos WHERE activo = 1 ORDER BY placa ASC')
+  const jRes = await db.execute('SELECT * FROM flota_jornadas ORDER BY fecha DESC, jornada_id DESC')
+  const tRes = await db.execute('SELECT * FROM flota_tanqueadas ORDER BY fecha DESC, tanqueada_id DESC')
+
+  return vRes.rows.map(v => {
+    const id = String(v.vehiculo_id)
+    const jVeh = jRes.rows.filter(j => String(j.vehiculo_id) === id)
+    const tVeh = tRes.rows.filter(t => String(t.vehiculo_id) === id)
+
+    const kmMes = jVeh
+      .filter(j => String(j.fecha || '').startsWith(mesPrefix))
+      .reduce((acc, j) => acc + Number(j.recorrido || 0), 0)
+
+    const tMes = tVeh.filter(t => String(t.fecha || '').startsWith(mesPrefix))
+    const gastoMes = tMes.reduce((acc, t) => acc + Number(t.valor_cop || 0), 0)
+    const galonesMes = tMes.reduce((acc, t) => acc + Number(t.galones || 0), 0)
+    const rendimientoKmGal = galonesMes > 0 && kmMes > 0 ? Number((kmMes / galonesMes).toFixed(1)) : 0
+
+    const jHoy = jVeh.find(j => String(j.fecha) === hoy)
+    let estadoJornadaHoy = 'SIN_INICIAR'
+    let jornadaHoyInicial = 0
+    let jornadaHoyFinal = 0
+
+    if (jHoy) {
+      jornadaHoyInicial = Number(jHoy.km_inicial || 0)
+      if (jHoy.estado === 'CERRADA' || jHoy.km_final != null) {
+        estadoJornadaHoy = 'CERRADA'
+        jornadaHoyFinal = Number(jHoy.km_final || 0)
+      } else {
+        estadoJornadaHoy = 'EN_RUTA'
+      }
+    }
+
+    const jAbiertaPrevia = jVeh.find(j => String(j.fecha) !== hoy && j.estado === 'ABIERTA')
+
+    return {
+      vehiculo_id: id,
+      placa: String(v.placa || ''),
+      nombre_identificador: String(v.nombre_identificador || v.placa || ''),
+      marca_modelo: String(v.marca_modelo || ''),
+      tipo: String(v.tipo || 'MOTO').toUpperCase(),
+      zona_base: String(v.zona_base || 'BUCARAMANGA'),
+      tecnico_id: String(v.tecnico_id || 'SIN_ASIGNAR'),
+      tecnico_nombre: String(v.tecnico_nombre || 'Sin Asignar'),
+      tecnico_secundario_id: v.tecnico_secundario_id ? String(v.tecnico_secundario_id) : '',
+      tecnico_secundario_nombre: v.tecnico_secundario_nombre ? String(v.tecnico_secundario_nombre) : '',
+      kilometraje_inicial: Number(v.kilometraje_inicial || 0),
+      kilometraje_actual: Number(v.kilometraje_actual || 0),
+      km_mes: kmMes,
+      gasto_mes: gastoMes,
+      galones_mes: Number(galonesMes.toFixed(2)),
+      rendimiento_km_galon: rendimientoKmGal,
+      estado_jornada_hoy: estadoJornadaHoy,
+      jornada_hoy_inicial: jornadaHoyInicial,
+      jornada_hoy_final: jornadaHoyFinal,
+      jornada_abierta_previa: jAbiertaPrevia ? { fecha: jAbiertaPrevia.fecha, km_inicial: jAbiertaPrevia.km_inicial } : null
+    }
+  })
+}
+
+async function recalcularKilometrajeVehiculo(vehiculoId: string): Promise<void> {
+  const vRes = await db.execute({
+    sql: 'SELECT kilometraje_inicial FROM flota_vehiculos WHERE vehiculo_id = ? LIMIT 1',
+    args: [vehiculoId]
+  })
+  const kmIniVeh = Number((vRes.rows[0] as any)?.kilometraje_inicial || 0)
+  const jRes = await db.execute({
+    sql: 'SELECT MAX(MAX(COALESCE(km_inicial, 0), COALESCE(km_final, 0))) AS max_km FROM flota_jornadas WHERE vehiculo_id = ?',
+    args: [vehiculoId]
+  })
+  const maxJor = Number((jRes.rows[0] as any)?.max_km || 0)
+  const kmActual = Math.max(kmIniVeh, maxJor)
+  await db.execute({
+    sql: 'UPDATE flota_vehiculos SET kilometraje_actual = ? WHERE vehiculo_id = ?',
+    args: [kmActual, vehiculoId]
+  })
+}
+
+async function resolverNombreTecnicoFlota(tecnicoId: string, nombreBody?: unknown): Promise<string> {
+  if (!tecnicoId || tecnicoId === 'SIN_ASIGNAR') return 'Sin Asignar'
+  const nom = String(nombreBody ?? '').trim()
+  if (nom) return nom
+  const tRes = await db.execute({
+    sql: 'SELECT nombre FROM tecnicos WHERE tecnico_id = ? LIMIT 1',
+    args: [tecnicoId]
+  })
+  return String((tRes.rows[0] as any)?.nombre || tecnicoId).trim()
+}
 
 /**
  * Resuelve un nombre de nodo/torre al nombre canónico exacto en tabla `infraestructura`,
@@ -754,6 +849,263 @@ operacionRouter.post(
         detalle: `${veh.placa} | ${gal} gal`
       })
       res.json({ ok: true, tanqueada_id: tid })
+    } catch (err: any) {
+      res.status(500).json({ ok: false, error: err.message })
+    }
+  }
+)
+
+operacionRouter.put(
+  '/api/flota/jornadas/:id',
+  requireAuth,
+  requireRole([...ROLES_FLOTA_EDICION]),
+  async (req: AuthenticatedRequest, res) => {
+    try {
+      const user = req.user!
+      const jid = String(req.params.id || '').trim()
+      if (!jid) return res.status(400).json({ ok: false, error: 'ID de jornada obligatorio.' })
+
+      const jRes = await db.execute({
+        sql: 'SELECT * FROM flota_jornadas WHERE jornada_id = ? LIMIT 1',
+        args: [jid]
+      })
+      const existing = jRes.rows[0] as any
+      if (!existing) return res.status(404).json({ ok: false, error: 'Jornada no encontrada.' })
+
+      const b = req.body || {}
+      const fecha = b.fecha !== undefined && String(b.fecha).trim() !== ''
+        ? String(b.fecha).trim().slice(0, 10)
+        : String(existing.fecha)
+
+      const kmIni = b.km_inicial !== undefined && b.km_inicial !== '' && b.km_inicial !== null
+        ? Number(b.km_inicial)
+        : Number(existing.km_inicial)
+
+      if (!Number.isFinite(kmIni) || kmIni < 0) {
+        return res.status(400).json({ ok: false, error: 'km_inicial debe ser un número finito mayor o igual a 0.' })
+      }
+
+      let kmFin: number | null = existing.km_final != null ? Number(existing.km_final) : null
+      if (b.km_final !== undefined) {
+        if (b.km_final === null || b.km_final === '') {
+          kmFin = null
+        } else {
+          const parsedFin = Number(b.km_final)
+          if (!Number.isFinite(parsedFin) || parsedFin < 0) {
+            return res.status(400).json({ ok: false, error: 'km_final debe ser un número finito mayor o igual a 0.' })
+          }
+          kmFin = parsedFin
+        }
+      }
+
+      let recorrido = 0
+      let estado = 'ABIERTA'
+      if (kmFin !== null) {
+        const diff = Number((kmFin - kmIni).toFixed(2))
+        if (!Number.isFinite(diff) || diff < 0) {
+          return res.status(400).json({ ok: false, error: 'km_recorridos (km_final - km_inicial) no puede ser negativo.' })
+        }
+        recorrido = diff
+        estado = 'CERRADA'
+      }
+
+      const observaciones = b.observaciones !== undefined
+        ? String(b.observaciones)
+        : String(existing.observaciones || '')
+
+      await db.execute({
+        sql: `UPDATE flota_jornadas
+              SET fecha = ?, km_inicial = ?, km_final = ?, recorrido = ?, observaciones = ?, estado = ?
+              WHERE jornada_id = ?`,
+        args: [fecha, kmIni, kmFin, recorrido, observaciones, estado, jid]
+      })
+
+      await recalcularKilometrajeVehiculo(String(existing.vehiculo_id))
+
+      await registrarCambioAudit(db, {
+        usuarioEmail: user.email,
+        entidad: 'Control_Kilometraje',
+        entidadId: jid,
+        accion: 'EDITAR_JORNADA',
+        campo: 'fecha,km_inicial,km_final,recorrido',
+        valorAnterior: `${existing.fecha}|${existing.km_inicial}->${existing.km_final ?? 'ABIERTA'} (${existing.recorrido ?? 0}km)`,
+        valorNuevo: `${fecha}|${kmIni}->${kmFin ?? 'ABIERTA'} (${recorrido}km)`,
+        detalle: `vehiculo=${existing.vehiculo_id}`
+      })
+
+      const updRes = await db.execute({
+        sql: 'SELECT * FROM flota_jornadas WHERE jornada_id = ? LIMIT 1',
+        args: [jid]
+      })
+      const updated = updRes.rows[0] as any
+      const vehiculos = await obtenerVehiculosEnriquecidos()
+      res.json({
+        ok: true,
+        jornada: { ...updated, km_recorridos: Number(updated?.recorrido || 0) },
+        vehiculos
+      })
+    } catch (err: any) {
+      res.status(500).json({ ok: false, error: err.message })
+    }
+  }
+)
+
+operacionRouter.put(
+  '/api/flota/tanqueadas/:id',
+  requireAuth,
+  requireRole([...ROLES_FLOTA_EDICION]),
+  async (req: AuthenticatedRequest, res) => {
+    try {
+      const user = req.user!
+      const tid = String(req.params.id || '').trim()
+      if (!tid) return res.status(400).json({ ok: false, error: 'ID de tanqueada obligatorio.' })
+
+      const tRes = await db.execute({
+        sql: 'SELECT * FROM flota_tanqueadas WHERE tanqueada_id = ? LIMIT 1',
+        args: [tid]
+      })
+      const existing = tRes.rows[0] as any
+      if (!existing) return res.status(404).json({ ok: false, error: 'Tanqueada no encontrada.' })
+
+      const b = req.body || {}
+      const fecha = b.fecha !== undefined && String(b.fecha).trim() !== ''
+        ? String(b.fecha).trim().slice(0, 10)
+        : String(existing.fecha)
+
+      let kmOdometro: number | null = existing.km_odometro != null ? Number(existing.km_odometro) : null
+      if (b.km_odometro !== undefined) {
+        if (b.km_odometro === null || b.km_odometro === '') {
+          kmOdometro = null
+        } else {
+          const parsedOdo = Number(b.km_odometro)
+          if (!Number.isFinite(parsedOdo) || parsedOdo < 0) {
+            return res.status(400).json({ ok: false, error: 'km_odometro debe ser un número finito mayor o igual a 0.' })
+          }
+          kmOdometro = parsedOdo
+        }
+      }
+
+      const galones = b.galones !== undefined && b.galones !== '' && b.galones !== null
+        ? Number(b.galones)
+        : Number(existing.galones ?? 0)
+      if (!Number.isFinite(galones) || galones < 0) {
+        return res.status(400).json({ ok: false, error: 'galones debe ser un número finito mayor o igual a 0.' })
+      }
+
+      const rawValor = b.valor_total !== undefined ? b.valor_total : b.valor_cop
+      const valorCop = rawValor !== undefined && rawValor !== '' && rawValor !== null
+        ? Number(rawValor)
+        : Number(existing.valor_cop ?? 0)
+      if (!Number.isFinite(valorCop) || valorCop < 0) {
+        return res.status(400).json({ ok: false, error: 'valor_total / valor_cop debe ser un número finito mayor o igual a 0.' })
+      }
+
+      const precioGalon = galones > 0 ? Number((valorCop / galones).toFixed(2)) : 0
+      const estacionServicio = b.estacion_servicio !== undefined
+        ? String(b.estacion_servicio).trim()
+        : String(existing.estacion_servicio || '')
+      const observaciones = b.observaciones !== undefined
+        ? String(b.observaciones)
+        : String(existing.observaciones || '')
+
+      await db.execute({
+        sql: `UPDATE flota_tanqueadas
+              SET fecha = ?, km_odometro = ?, galones = ?, valor_cop = ?, precio_galon = ?, estacion_servicio = ?, observaciones = ?
+              WHERE tanqueada_id = ?`,
+        args: [fecha, kmOdometro, galones, valorCop, precioGalon, estacionServicio, observaciones, tid]
+      })
+
+      await registrarCambioAudit(db, {
+        usuarioEmail: user.email,
+        entidad: 'Control_Combustible',
+        entidadId: tid,
+        accion: 'EDITAR_TANQUEO',
+        campo: 'fecha,km_odometro,galones,valor_cop,precio_galon,estacion_servicio',
+        valorAnterior: `${existing.fecha}|$${existing.valor_cop}|${existing.galones ?? 0}gal`,
+        valorNuevo: `${fecha}|$${valorCop}|${galones}gal`,
+        detalle: `vehiculo=${existing.vehiculo_id}`
+      })
+
+      const updRes = await db.execute({
+        sql: 'SELECT * FROM flota_tanqueadas WHERE tanqueada_id = ? LIMIT 1',
+        args: [tid]
+      })
+      const updated = updRes.rows[0] as any
+      const vehiculos = await obtenerVehiculosEnriquecidos()
+      res.json({
+        ok: true,
+        tanqueada: {
+          ...updated,
+          valor_total: Number(updated?.valor_cop || 0),
+          valor_galon: Number(updated?.precio_galon || 0)
+        },
+        vehiculos
+      })
+    } catch (err: any) {
+      res.status(500).json({ ok: false, error: err.message })
+    }
+  }
+)
+
+operacionRouter.put(
+  '/api/flota/vehiculos/:id/tecnico',
+  requireAuth,
+  requireRole([...ROLES_FLOTA_EDICION]),
+  async (req: AuthenticatedRequest, res) => {
+    try {
+      const user = req.user!
+      const vid = String(req.params.id || '').trim()
+      if (!vid) return res.status(400).json({ ok: false, error: 'ID de vehículo obligatorio.' })
+
+      const vRes = await db.execute({
+        sql: 'SELECT * FROM flota_vehiculos WHERE vehiculo_id = ? LIMIT 1',
+        args: [vid]
+      })
+      const existing = vRes.rows[0] as any
+      if (!existing) return res.status(404).json({ ok: false, error: 'Vehículo no encontrado.' })
+
+      const b = req.body || {}
+      const rawPri = String(b.tecnico_id ?? '').trim()
+      const tecId = !rawPri || rawPri.toUpperCase() === 'SIN_ASIGNAR' ? 'SIN_ASIGNAR' : rawPri
+      const tecNom = tecId === 'SIN_ASIGNAR'
+        ? 'Sin Asignar'
+        : await resolverNombreTecnicoFlota(tecId, b.tecnico_nombre)
+
+      const rawSec = String(b.tecnico_secundario_id ?? '').trim()
+      const tecSecId = !rawSec || rawSec.toUpperCase() === 'SIN_ASIGNAR' || (tecId !== 'SIN_ASIGNAR' && rawSec === tecId)
+        ? ''
+        : rawSec
+      const tecSecNom = tecSecId
+        ? await resolverNombreTecnicoFlota(tecSecId, b.tecnico_secundario_nombre)
+        : ''
+
+      await db.execute({
+        sql: `UPDATE flota_vehiculos
+              SET tecnico_id = ?, tecnico_nombre = ?, tecnico_secundario_id = ?, tecnico_secundario_nombre = ?
+              WHERE vehiculo_id = ?`,
+        args: [tecId, tecNom, tecSecId, tecSecNom, vid]
+      })
+
+      await registrarCambioAudit(db, {
+        usuarioEmail: user.email,
+        entidad: 'Vehiculos',
+        entidadId: vid,
+        accion: 'REASIGNAR_VEHICULO',
+        campo: 'tecnico_id,tecnico_secundario_id',
+        valorAnterior: `${existing.tecnico_id || 'SIN_ASIGNAR'}|${existing.tecnico_secundario_id || ''}`,
+        valorNuevo: `${tecId}|${tecSecId}`,
+        detalle: `placa=${existing.placa}`
+      })
+
+      const vehiculos = await obtenerVehiculosEnriquecidos()
+      const vehiculo = vehiculos.find(v => v.vehiculo_id === vid) || {
+        ...existing,
+        tecnico_id: tecId,
+        tecnico_nombre: tecNom,
+        tecnico_secundario_id: tecSecId,
+        tecnico_secundario_nombre: tecSecNom
+      }
+      res.json({ ok: true, vehiculo, vehiculos })
     } catch (err: any) {
       res.status(500).json({ ok: false, error: err.message })
     }

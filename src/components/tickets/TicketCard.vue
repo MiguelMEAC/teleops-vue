@@ -144,17 +144,26 @@
         <span class="font-medium truncate" :title="'Zona: ' + ticket.zona">{{ ticket.zona || 'Sin Zona' }}</span>
       </div>
 
-      <button 
-        v-if="coordsSeguro"
-        type="button" 
-        @click.stop="$emit('ver-mapa', coordsSeguro)"
-        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200/80 font-data-mono text-[10.5px] font-semibold shrink-0 whitespace-nowrap transition-all shadow-2xs active:scale-95 cursor-pointer"
-        :title="'Ver en Mini-Mapa (' + coordsSeguro.lat.toFixed(4) + ', ' + coordsSeguro.lng.toFixed(4) + ')'"
-      >
-        <span class="material-symbols-outlined text-[13px] text-sky-600">location_on</span>
-        <span>{{ coordsSeguro.lat.toFixed(4) }}, {{ coordsSeguro.lng.toFixed(4) }}</span>
-        <span class="material-symbols-outlined text-[12px] text-sky-500">map</span>
-      </button>
+      <div v-if="coordsSeguro" class="flex items-center gap-1 shrink-0">
+        <button 
+          type="button" 
+          @click.stop="$emit('ver-mapa', coordsSeguro)"
+          class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200/80 font-data-mono text-[10.5px] font-semibold shrink-0 whitespace-nowrap transition-all shadow-2xs active:scale-95 cursor-pointer"
+          :title="'Ver ubicación (' + coordsSeguro.lat.toFixed(4) + ', ' + coordsSeguro.lng.toFixed(4) + ')'"
+        >
+          <span class="material-symbols-outlined text-[13px] text-sky-600">location_on</span>
+          <span>{{ coordsSeguro.lat.toFixed(4) }}, {{ coordsSeguro.lng.toFixed(4) }}</span>
+        </button>
+        <button
+          type="button"
+          @click.stop="miniMapaAbierto = true"
+          class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-[#0B132B] hover:bg-[#1B284F] text-white text-[10px] font-semibold shrink-0 whitespace-nowrap transition-all shadow-2xs active:scale-95 cursor-pointer"
+          title="Abrir Mini-Mapa y ruta GPS"
+        >
+          <MapPin class="w-3 h-3 text-[#FF5E14]" />
+          <span>Mapa</span>
+        </button>
+      </div>
       <span v-else class="text-[10px] text-slate-400 font-data-mono">Sin GPS</span>
     </div>
 
@@ -244,13 +253,27 @@
         </button>
       </template>
     </div>
+
+    <MiniMapaModal
+      v-if="coordsSeguro"
+      :visible="miniMapaAbierto"
+      :lat="coordsSeguro.lat"
+      :lng="coordsSeguro.lng"
+      :coordenadas="ticket.coordenadas"
+      :titulo="ticket.cliente_nombre"
+      :subtitulo="ticket.numero_ticket"
+      @close="miniMapaAbierto = false"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { ref, computed } from 'vue'
+import { MapPin } from 'lucide-vue-next'
 import type { Ticket } from '@/types'
 import { obtenerBadgeEstado, normalizarPrioridad } from '@/utils/ticketDisplay'
+import { extraerCoordenadas, validarCoordenadas, type CoordenadasValidas } from '@/utils/geoCoords'
+import MiniMapaModal from '@/components/modals/MiniMapaModal.vue'
 
 const props = withDefaults(defineProps<{
   ticket: Ticket
@@ -260,6 +283,8 @@ const props = withDefaults(defineProps<{
   seleccionado: false,
   contexto: 'tickets'
 })
+
+const miniMapaAbierto = ref(false)
 
 defineEmits(['toggle-select', 'abrir-smarthub', 'abrir-frecuencias', 'ver-mapa', 'despachar', 'reagendar', 'programar', 'rechazar', 'aprobar'])
 
@@ -290,15 +315,13 @@ const esRetiroBodega = computed(() => {
   return proc.includes('RETIRO BODEGA') || act.includes('DESINSTALAC')
 })
 
-const coordsSeguro = computed<{ lat: number; lng: number } | null>(() => {
-  const c: any = props.ticket?.coordenadas
+const coordsSeguro = computed<CoordenadasValidas | null>(() => {
+  const c: unknown = props.ticket?.coordenadas
   if (!c) return null
-  const rawLat = Array.isArray(c) ? c[0] : c.lat
-  const rawLng = Array.isArray(c) ? c[1] : c.lng
-  const lat = Number(rawLat)
-  const lng = Number(rawLng)
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null
-  return { lat, lng }
+  if (Array.isArray(c)) {
+    return validarCoordenadas(c[0], c[1])
+  }
+  return extraerCoordenadas(c)
 })
 
 function copiarTelefono(tel: string) {

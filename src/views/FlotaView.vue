@@ -238,15 +238,27 @@
                 {{ v.marca_modelo || 'Sin marca/modelo' }}
               </p>
             </div>
-            <button 
-              type="button" 
-              @click="abrirModalEditarVehiculo(v)"
-              class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md bg-slate-50 hover:bg-blue-50 text-slate-600 hover:text-blue-700 border border-slate-200 hover:border-blue-300 font-data-mono text-[10px] font-medium transition-all cursor-pointer shadow-2xs active:scale-95 shrink-0" 
-              title="Editar vehículo o kilometraje inicial"
-            >
-              <span class="material-symbols-outlined text-[11px]">edit</span>
-              <span>Editar</span>
-            </button>
+            <div class="flex items-center gap-1 shrink-0">
+              <button
+                v-if="puedeEditarFlota"
+                type="button"
+                @click="abrirModalReasignarVehiculo(v)"
+                class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 hover:border-amber-300 font-data-mono text-[10px] font-medium transition-all cursor-pointer shadow-2xs active:scale-95 shrink-0"
+                title="Reasignar conductor principal o secundario"
+              >
+                <span class="material-symbols-outlined text-[11px]">swap_horiz</span>
+                <span>Reasignar</span>
+              </button>
+              <button 
+                type="button" 
+                @click="abrirModalEditarVehiculo(v)"
+                class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md bg-slate-50 hover:bg-blue-50 text-slate-600 hover:text-blue-700 border border-slate-200 hover:border-blue-300 font-data-mono text-[10px] font-medium transition-all cursor-pointer shadow-2xs active:scale-95 shrink-0" 
+                title="Editar vehículo o kilometraje inicial"
+              >
+                <span class="material-symbols-outlined text-[11px]">edit</span>
+                <span>Editar</span>
+              </button>
+            </div>
           </div>
 
           <div class="min-h-[20px] flex items-start gap-1.5 text-[10.5px] text-slate-600 font-data-mono mt-0.5">
@@ -609,9 +621,20 @@
                       <td class="p-2">{{ j.km_final != null ? Number(j.km_final).toLocaleString('es-CO') : 'En ruta' }}</td>
                       <td class="p-2 font-bold text-blue-700">{{ Number(j.recorrido || 0).toLocaleString('es-CO') }} Km</td>
                       <td class="p-2 text-right">
-                        <button type="button" @click="eliminarJornada(j.jornada_id)" class="text-rose-600 hover:text-rose-800 cursor-pointer" title="Eliminar registro">
-                          <span class="material-symbols-outlined text-[15px]">delete</span>
-                        </button>
+                        <div class="inline-flex items-center justify-end gap-2">
+                          <button
+                            v-if="puedeEditarFlota"
+                            type="button"
+                            @click="abrirModalEditarJornada(j)"
+                            class="text-sky-600 hover:text-sky-800 cursor-pointer"
+                            title="Editar jornada"
+                          >
+                            <span class="material-symbols-outlined text-[15px]">edit</span>
+                          </button>
+                          <button type="button" @click="eliminarJornada(j.jornada_id)" class="text-rose-600 hover:text-rose-800 cursor-pointer" title="Eliminar registro">
+                            <span class="material-symbols-outlined text-[15px]">delete</span>
+                          </button>
+                        </div>
                       </td>
                     </tr>
                     <tr v-if="historial.jornadas.length === 0">
@@ -645,9 +668,20 @@
                       <td class="p-2">{{ t.galones > 0 ? `${t.galones} Gal` : '—' }}</td>
                       <td class="p-2">{{ t.precio_galon > 0 ? `$ ${Number(t.precio_galon).toLocaleString('es-CO')}` : '—' }}</td>
                       <td class="p-2 text-right">
-                        <button type="button" @click="eliminarTanqueada(t.tanqueada_id)" class="text-rose-600 hover:text-rose-800 cursor-pointer" title="Eliminar recibo">
-                          <span class="material-symbols-outlined text-[15px]">delete</span>
-                        </button>
+                        <div class="inline-flex items-center justify-end gap-2">
+                          <button
+                            v-if="puedeEditarFlota"
+                            type="button"
+                            @click="abrirModalEditarTanqueada(t)"
+                            class="text-sky-600 hover:text-sky-800 cursor-pointer"
+                            title="Editar tanqueada"
+                          >
+                            <span class="material-symbols-outlined text-[15px]">edit</span>
+                          </button>
+                          <button type="button" @click="eliminarTanqueada(t.tanqueada_id)" class="text-rose-600 hover:text-rose-800 cursor-pointer" title="Eliminar recibo">
+                            <span class="material-symbols-outlined text-[15px]">delete</span>
+                          </button>
+                        </div>
                       </td>
                     </tr>
                     <tr v-if="historial.tanqueadas.length === 0">
@@ -785,6 +819,150 @@
           </div>
         </div>
       </div>
+
+      <!-- MODAL 7 (z-[9600]): EDITAR JORNADA -->
+      <div v-if="modalEdicion === 'editar_jornada'" @click.self="modalEdicion = null" class="fixed inset-0 z-[9600] flex items-center justify-center p-3 bg-slate-900/60 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden">
+          <div class="bg-slate-50 px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="material-symbols-outlined text-[20px] text-sky-600">edit_road</span>
+              <div>
+                <h3 class="text-xs sm:text-sm font-bold text-slate-800">Editar Jornada de Kilometraje</h3>
+                <p class="text-[11px] text-slate-500 font-data-mono">{{ vehiculoActivo?.placa }} &bull; {{ formEditJor.jornada_id }}</p>
+              </div>
+            </div>
+            <button type="button" @click="modalEdicion = null" class="text-slate-400 hover:text-slate-600 text-lg font-bold cursor-pointer">&times;</button>
+          </div>
+          <form @submit.prevent="enviarEdicionJornada" class="p-4 space-y-3">
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Fecha</label>
+              <input v-model="formEditJor.fecha" type="date" required class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:border-sky-500 outline-none font-data-mono" />
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Km Inicial</label>
+                <input v-model.number="formEditJor.km_inicial" type="number" step="0.01" min="0" required class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:border-sky-500 outline-none font-data-mono font-bold" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Km Final (opcional)</label>
+                <input v-model="formEditJor.km_final" type="number" step="0.01" min="0" placeholder="En ruta" class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:border-sky-500 outline-none font-data-mono font-bold" />
+              </div>
+            </div>
+            <div v-if="recorridoEdicionPreview !== null" class="px-3 py-2 rounded-lg text-xs font-data-mono flex items-center justify-between" :class="recorridoEdicionPreview >= 0 ? 'bg-sky-50 text-sky-800 border border-sky-200' : 'bg-rose-50 text-rose-700 border border-rose-200'">
+              <span>Recorrido calculado:</span>
+              <strong>{{ recorridoEdicionPreview >= 0 ? `${recorridoEdicionPreview.toLocaleString('es-CO')} Km` : 'Inválido (< 0)' }}</strong>
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Observaciones</label>
+              <textarea v-model="formEditJor.observaciones" rows="2" class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:border-sky-500 outline-none"></textarea>
+            </div>
+            <div class="pt-2 flex justify-end gap-2">
+              <button type="button" @click="modalEdicion = null" class="px-3 py-1.5 text-xs font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg cursor-pointer">Cancelar</button>
+              <button type="submit" :disabled="enviando || jornadaEdicionInvalida" class="px-4 py-1.5 text-xs font-bold text-white bg-sky-600 hover:bg-sky-700 rounded-lg shadow-sm cursor-pointer disabled:opacity-50">
+                {{ enviando ? 'Guardando...' : 'Guardar Cambios' }}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <!-- MODAL 8 (z-[9600]): EDITAR TANQUEADA -->
+      <div v-if="modalEdicion === 'editar_tanqueada'" @click.self="modalEdicion = null" class="fixed inset-0 z-[9600] flex items-center justify-center p-3 bg-slate-900/60 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden">
+          <div class="bg-slate-50 px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="material-symbols-outlined text-[20px] text-amber-600">local_gas_station</span>
+              <div>
+                <h3 class="text-xs sm:text-sm font-bold text-slate-800">Editar Tanqueada de Combustible</h3>
+                <p class="text-[11px] text-slate-500 font-data-mono">{{ vehiculoActivo?.placa }} &bull; {{ formEditTanq.tanqueada_id }}</p>
+              </div>
+            </div>
+            <button type="button" @click="modalEdicion = null" class="text-slate-400 hover:text-slate-600 text-lg font-bold cursor-pointer">&times;</button>
+          </div>
+          <form @submit.prevent="enviarEdicionTanqueada" class="p-4 space-y-3">
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Fecha</label>
+                <input v-model="formEditTanq.fecha" type="date" required class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:border-amber-500 outline-none font-data-mono" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Km Odómetro</label>
+                <input v-model="formEditTanq.km_odometro" type="number" step="0.01" min="0" placeholder="Opcional" class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:border-amber-500 outline-none font-data-mono" />
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Valor Total (COP)</label>
+                <input v-model.number="formEditTanq.valor_total" type="number" step="1" min="0" required class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:border-amber-500 outline-none font-data-mono font-bold" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Galones</label>
+                <input v-model.number="formEditTanq.galones" type="number" step="0.01" min="0" class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:border-amber-500 outline-none font-data-mono font-bold" />
+              </div>
+            </div>
+            <div v-if="precioGalonEdicionPreview !== null" class="px-3 py-2 rounded-lg text-xs font-data-mono bg-amber-50 text-amber-800 border border-amber-200 flex items-center justify-between">
+              <span>Valor/Galón recalculado:</span>
+              <strong>$ {{ precioGalonEdicionPreview.toLocaleString('es-CO') }}</strong>
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Estación de Servicio</label>
+              <input v-model="formEditTanq.estacion_servicio" type="text" placeholder="Nombre de la estación" class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:border-amber-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Observaciones</label>
+              <textarea v-model="formEditTanq.observaciones" rows="2" class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:border-amber-500 outline-none"></textarea>
+            </div>
+            <div class="pt-2 flex justify-end gap-2">
+              <button type="button" @click="modalEdicion = null" class="px-3 py-1.5 text-xs font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg cursor-pointer">Cancelar</button>
+              <button type="submit" :disabled="enviando || tanqueadaEdicionInvalida" class="px-4 py-1.5 text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-lg shadow-sm cursor-pointer disabled:opacity-50">
+                {{ enviando ? 'Guardando...' : 'Guardar Cambios' }}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <!-- MODAL 9 (z-[9600]): REASIGNAR CONDUCTORES -->
+      <div v-if="modalEdicion === 'reasignar_vehiculo'" @click.self="modalEdicion = null" class="fixed inset-0 z-[9600] flex items-center justify-center p-3 bg-slate-900/60 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden">
+          <div class="bg-slate-50 px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="material-symbols-outlined text-[20px] text-amber-700">swap_horiz</span>
+              <div>
+                <h3 class="text-xs sm:text-sm font-bold text-slate-800">Reasignar Conductores</h3>
+                <p class="text-[11px] text-slate-500 font-data-mono">{{ vehiculoActivo?.placa }} &bull; {{ vehiculoActivo?.nombre_identificador }}</p>
+              </div>
+            </div>
+            <button type="button" @click="modalEdicion = null" class="text-slate-400 hover:text-slate-600 text-lg font-bold cursor-pointer">&times;</button>
+          </div>
+          <form @submit.prevent="enviarReasignacionVehiculo" class="p-4 space-y-3">
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Conductor Principal</label>
+              <select v-model="formReasignar.tecnico_id" class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:border-amber-500 outline-none bg-white">
+                <option value="SIN_ASIGNAR">Sin Asignar (En Reserva)</option>
+                <option v-for="t in tecnicos" :key="t.tecnico_id" :value="t.tecnico_id">
+                  {{ t.nombre }} ({{ t.zona_cobertura || t.especialidad || 'TECNICO' }})
+                </option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Conductor Secundario (Opcional)</label>
+              <select v-model="formReasignar.tecnico_secundario_id" class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:border-amber-500 outline-none bg-white">
+                <option value="">Sin conductor secundario</option>
+                <option v-for="t in tecnicos" :key="`sec-${t.tecnico_id}`" :value="t.tecnico_id">
+                  {{ t.nombre }}
+                </option>
+              </select>
+            </div>
+            <div class="pt-2 flex justify-end gap-2">
+              <button type="button" @click="modalEdicion = null" class="px-3 py-1.5 text-xs font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg cursor-pointer">Cancelar</button>
+              <button type="submit" :disabled="enviando" class="px-4 py-1.5 text-xs font-bold text-white bg-[#FF5E14] hover:bg-[#e04e0a] rounded-lg shadow-sm cursor-pointer disabled:opacity-50">
+                {{ enviando ? 'Guardando...' : 'Guardar Asignación' }}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
     </Teleport>
   </div>
 </template>
@@ -793,13 +971,19 @@
 import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
 import { api } from '@/services/api'
 import { useTeleOpsStore } from '@/stores/teleopsStore'
+import { useAuthStore } from '@/stores/auth'
 
 function hoyColombiaYMD() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date())
 }
 
 const teleopsStore = useTeleOpsStore()
+const authStore = useAuthStore()
 const flotaCache = teleopsStore.getDomain<{ vehiculos: any[]; tecnicos: any[] }>('flota')
+const puedeEditarFlota = computed(() => {
+  const rol = String(authStore.usuario?.rol || '').trim().toUpperCase()
+  return rol === 'ADMIN' || rol === 'JEFE_SOPORTE'
+})
 const cargando = ref(false)
 const enviando = ref(false)
 const vehiculos = ref<any[]>(flotaCache?.vehiculos || [])
@@ -808,6 +992,7 @@ const filtroTexto = ref('')
 const filtroTipo = ref<'TODOS' | 'MOTO' | 'CAMIONETA' | 'SIN_ASIGNAR'>('TODOS')
 
 const modalActivo = ref<null | 'km_inicial' | 'km_final' | 'tanqueo' | 'vehiculo' | 'historial' | 'reporte'>(null)
+const modalEdicion = ref<null | 'editar_jornada' | 'editar_tanqueada' | 'reasignar_vehiculo'>(null)
 const vehiculoActivo = ref<any>(null)
 
 const toastMsg = ref('')
@@ -840,6 +1025,27 @@ const formVeh = reactive({
   tecnico_secundario_id: '',
   kilometraje_inicial: 0,
   kilometraje_actual: 0
+})
+const formEditJor = reactive({
+  jornada_id: '',
+  fecha: hoyColombiaYMD(),
+  km_inicial: 0,
+  km_final: '' as string | number,
+  observaciones: ''
+})
+const formEditTanq = reactive({
+  tanqueada_id: '',
+  fecha: hoyColombiaYMD(),
+  km_odometro: '' as string | number,
+  galones: 0,
+  valor_total: 0,
+  estacion_servicio: '',
+  observaciones: ''
+})
+const formReasignar = reactive({
+  vehiculo_id: '',
+  tecnico_id: 'SIN_ASIGNAR',
+  tecnico_secundario_id: ''
 })
 
 const historial = reactive<{ jornadas: any[]; tanqueadas: any[] }>({ jornadas: [], tanqueadas: [] })
@@ -889,6 +1095,43 @@ const maxGastoReporte = computed(() => {
   return Math.max(0, ...reporteData.porVehiculo.map(i => Number(i.gasto || 0)))
 })
 
+const recorridoEdicionPreview = computed(() => {
+  if (formEditJor.km_final === '' || formEditJor.km_final === null || formEditJor.km_final === undefined) return null
+  const ini = Number(formEditJor.km_inicial)
+  const fin = Number(formEditJor.km_final)
+  if (!Number.isFinite(ini) || !Number.isFinite(fin)) return null
+  return Number((fin - ini).toFixed(2))
+})
+
+const jornadaEdicionInvalida = computed(() => {
+  const ini = Number(formEditJor.km_inicial)
+  if (!Number.isFinite(ini) || ini < 0) return true
+  if (formEditJor.km_final !== '' && formEditJor.km_final !== null && formEditJor.km_final !== undefined) {
+    const fin = Number(formEditJor.km_final)
+    if (!Number.isFinite(fin) || fin < 0 || fin < ini) return true
+  }
+  return false
+})
+
+const precioGalonEdicionPreview = computed(() => {
+  const gal = Number(formEditTanq.galones)
+  const val = Number(formEditTanq.valor_total)
+  if (!Number.isFinite(gal) || gal <= 0 || !Number.isFinite(val) || val < 0) return null
+  return Number((val / gal).toFixed(2))
+})
+
+const tanqueadaEdicionInvalida = computed(() => {
+  const gal = Number(formEditTanq.galones)
+  const val = Number(formEditTanq.valor_total)
+  if (!Number.isFinite(gal) || gal < 0) return true
+  if (!Number.isFinite(val) || val < 0) return true
+  if (formEditTanq.km_odometro !== '' && formEditTanq.km_odometro !== null && formEditTanq.km_odometro !== undefined) {
+    const odo = Number(formEditTanq.km_odometro)
+    if (!Number.isFinite(odo) || odo < 0) return true
+  }
+  return false
+})
+
 function obtenerGlowVehiculo(v: any) {
   if (v.estado_jornada_hoy === 'EN_RUTA' || v.jornada_abierta_previa) return 'border-l-4 border-l-amber-500'
   if (v.estado_jornada_hoy === 'CERRADA') return 'border-l-4 border-l-emerald-500'
@@ -920,7 +1163,12 @@ async function cargarDatos() {
 }
 
 function handleEscape(e: KeyboardEvent) {
-  if (e.key === 'Escape' && modalActivo.value) modalActivo.value = null
+  if (e.key !== 'Escape') return
+  if (modalEdicion.value) {
+    modalEdicion.value = null
+    return
+  }
+  if (modalActivo.value) modalActivo.value = null
 }
 
 onMounted(() => {
@@ -999,6 +1247,43 @@ async function abrirModalHistorial(v: any) {
   } catch (err: any) {
     notificar(err.message || 'Error cargando historial', true)
   }
+}
+
+function abrirModalEditarJornada(j: any) {
+  if (!puedeEditarFlota.value) return
+  Object.assign(formEditJor, {
+    jornada_id: j.jornada_id,
+    fecha: String(j.fecha || hoyColombiaYMD()).slice(0, 10),
+    km_inicial: Number(j.km_inicial || 0),
+    km_final: j.km_final != null ? Number(j.km_final) : '',
+    observaciones: String(j.observaciones || '')
+  })
+  modalEdicion.value = 'editar_jornada'
+}
+
+function abrirModalEditarTanqueada(t: any) {
+  if (!puedeEditarFlota.value) return
+  Object.assign(formEditTanq, {
+    tanqueada_id: t.tanqueada_id,
+    fecha: String(t.fecha || hoyColombiaYMD()).slice(0, 10),
+    km_odometro: t.km_odometro != null && t.km_odometro !== '' ? Number(t.km_odometro) : '',
+    galones: Number(t.galones || 0),
+    valor_total: Number(t.valor_cop ?? t.valor_total ?? 0),
+    estacion_servicio: String(t.estacion_servicio || ''),
+    observaciones: String(t.observaciones || '')
+  })
+  modalEdicion.value = 'editar_tanqueada'
+}
+
+function abrirModalReasignarVehiculo(v: any) {
+  if (!puedeEditarFlota.value) return
+  vehiculoActivo.value = v
+  Object.assign(formReasignar, {
+    vehiculo_id: v.vehiculo_id,
+    tecnico_id: v.tecnico_id || 'SIN_ASIGNAR',
+    tecnico_secundario_id: v.tecnico_secundario_id || ''
+  })
+  modalEdicion.value = 'reasignar_vehiculo'
 }
 
 async function abrirReporteGlobal() {
@@ -1152,6 +1437,102 @@ async function eliminarTanqueada(tanqueadaId: string) {
     notificar('Recibo de combustible eliminado')
   } catch (err: any) {
     notificar(err.message || 'Error eliminando recibo', true)
+  }
+}
+
+async function aplicarVehiculosActualizados(lista?: any[]) {
+  if (Array.isArray(lista)) {
+    vehiculos.value = lista
+    teleopsStore.setDomain('flota', { vehiculos: vehiculos.value, tecnicos: tecnicos.value }, true)
+    if (vehiculoActivo.value?.vehiculo_id) {
+      const actualizado = lista.find(v => v.vehiculo_id === vehiculoActivo.value.vehiculo_id)
+      if (actualizado) vehiculoActivo.value = actualizado
+    }
+    return
+  }
+  await cargarDatos()
+}
+
+async function refrescarHistorialActivo() {
+  if (!vehiculoActivo.value?.vehiculo_id) return
+  const histRes = await api.getHistorialVehiculoFlota(vehiculoActivo.value.vehiculo_id)
+  historial.jornadas = histRes.jornadas || []
+  historial.tanqueadas = histRes.tanqueadas || []
+}
+
+async function enviarEdicionJornada() {
+  if (enviando.value || !formEditJor.jornada_id || jornadaEdicionInvalida.value) return
+  enviando.value = true
+  try {
+    const kmFinalVal = formEditJor.km_final === '' || formEditJor.km_final === null || formEditJor.km_final === undefined
+      ? null
+      : Number(formEditJor.km_final)
+    const res = await api.editarJornadaFlota(formEditJor.jornada_id, {
+      fecha: formEditJor.fecha,
+      km_inicial: Number(formEditJor.km_inicial),
+      km_final: kmFinalVal,
+      observaciones: formEditJor.observaciones
+    })
+    await aplicarVehiculosActualizados(res.vehiculos)
+    await refrescarHistorialActivo()
+    modalEdicion.value = null
+    notificar('Jornada actualizada correctamente')
+  } catch (err: any) {
+    notificar(err.message || 'Error actualizando jornada', true)
+  } finally {
+    enviando.value = false
+  }
+}
+
+async function enviarEdicionTanqueada() {
+  if (enviando.value || !formEditTanq.tanqueada_id || tanqueadaEdicionInvalida.value) return
+  enviando.value = true
+  try {
+    const kmOdoVal = formEditTanq.km_odometro === '' || formEditTanq.km_odometro === null || formEditTanq.km_odometro === undefined
+      ? null
+      : Number(formEditTanq.km_odometro)
+    const res = await api.editarTanqueadaFlota(formEditTanq.tanqueada_id, {
+      fecha: formEditTanq.fecha,
+      km_odometro: kmOdoVal,
+      galones: Number(formEditTanq.galones || 0),
+      valor_total: Number(formEditTanq.valor_total || 0),
+      valor_cop: Number(formEditTanq.valor_total || 0),
+      estacion_servicio: formEditTanq.estacion_servicio,
+      observaciones: formEditTanq.observaciones
+    })
+    await aplicarVehiculosActualizados(res.vehiculos)
+    await refrescarHistorialActivo()
+    modalEdicion.value = null
+    notificar('Tanqueada actualizada correctamente')
+  } catch (err: any) {
+    notificar(err.message || 'Error actualizando tanqueada', true)
+  } finally {
+    enviando.value = false
+  }
+}
+
+async function enviarReasignacionVehiculo() {
+  if (enviando.value || !formReasignar.vehiculo_id) return
+  enviando.value = true
+  try {
+    const tecPrin = tecnicos.value.find(t => t.tecnico_id === formReasignar.tecnico_id)
+    const tecSec = tecnicos.value.find(t => t.tecnico_id === formReasignar.tecnico_secundario_id)
+    const res = await api.reasignarTecnicoVehiculoFlota(formReasignar.vehiculo_id, {
+      tecnico_id: formReasignar.tecnico_id || 'SIN_ASIGNAR',
+      tecnico_nombre: formReasignar.tecnico_id === 'SIN_ASIGNAR' ? 'Sin Asignar' : (tecPrin?.nombre || formReasignar.tecnico_id),
+      tecnico_secundario_id: formReasignar.tecnico_secundario_id || '',
+      tecnico_secundario_nombre: tecSec?.nombre || ''
+    })
+    await aplicarVehiculosActualizados(res.vehiculos)
+    if (modalActivo.value === 'historial') {
+      await refrescarHistorialActivo()
+    }
+    modalEdicion.value = null
+    notificar('Conductores reasignados correctamente')
+  } catch (err: any) {
+    notificar(err.message || 'Error reasignando conductores', true)
+  } finally {
+    enviando.value = false
   }
 }
 

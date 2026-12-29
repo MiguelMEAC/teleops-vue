@@ -206,6 +206,45 @@ export class LocalApiAdapter implements ApiClient {
     })
   }
 
+  async editarJornadaFlota(
+    jornadaId: string,
+    datos: { fecha?: string; km_inicial?: number; km_final?: number | null; observaciones?: string }
+  ) {
+    return this.request<{ ok: boolean; jornada?: any; vehiculos?: any[]; error?: string }>(
+      `/flota/jornadas/${encodeURIComponent(jornadaId)}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(datos),
+      }
+    )
+  }
+
+  async editarTanqueadaFlota(
+    tanqueadaId: string,
+    datos: { fecha?: string; km_odometro?: number | null; galones?: number; valor_total?: number; valor_cop?: number; estacion_servicio?: string; observaciones?: string }
+  ) {
+    return this.request<{ ok: boolean; tanqueada?: any; vehiculos?: any[]; error?: string }>(
+      `/flota/tanqueadas/${encodeURIComponent(tanqueadaId)}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(datos),
+      }
+    )
+  }
+
+  async reasignarTecnicoVehiculoFlota(
+    vehiculoId: string,
+    datos: { tecnico_id: string; tecnico_nombre?: string; tecnico_secundario_id?: string; tecnico_secundario_nombre?: string }
+  ) {
+    return this.request<{ ok: boolean; vehiculo?: any; vehiculos?: any[]; error?: string }>(
+      `/flota/vehiculos/${encodeURIComponent(vehiculoId)}/tecnico`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(datos),
+      }
+    )
+  }
+
   async getReporteGlobalFlota(desde: string, hasta: string) {
     return this.request<{ ok: boolean; desde: string; hasta: string; resumen: any; porVehiculo: any[] }>(
       `/flota/reporte?desde=${encodeURIComponent(desde)}&hasta=${encodeURIComponent(hasta)}`

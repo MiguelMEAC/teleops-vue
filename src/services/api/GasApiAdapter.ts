@@ -131,6 +131,39 @@ export class GasApiAdapter implements ApiClient {
     return this.callGas<{ ok: boolean; vehiculos?: any[] }>('flota', 'eliminarTanqueada', { tanqueadaId })
   }
 
+  async editarJornadaFlota(
+    jornadaId: string,
+    datos: { fecha?: string; km_inicial?: number; km_final?: number | null; observaciones?: string }
+  ) {
+    return this.callGas<{ ok: boolean; jornada?: any; vehiculos?: any[]; error?: string }>(
+      'flota',
+      'editarJornada',
+      { jornadaId, ...datos }
+    )
+  }
+
+  async editarTanqueadaFlota(
+    tanqueadaId: string,
+    datos: { fecha?: string; km_odometro?: number | null; galones?: number; valor_total?: number; valor_cop?: number; estacion_servicio?: string; observaciones?: string }
+  ) {
+    return this.callGas<{ ok: boolean; tanqueada?: any; vehiculos?: any[]; error?: string }>(
+      'flota',
+      'editarTanqueada',
+      { tanqueadaId, ...datos }
+    )
+  }
+
+  async reasignarTecnicoVehiculoFlota(
+    vehiculoId: string,
+    datos: { tecnico_id: string; tecnico_nombre?: string; tecnico_secundario_id?: string; tecnico_secundario_nombre?: string }
+  ) {
+    return this.callGas<{ ok: boolean; vehiculo?: any; vehiculos?: any[]; error?: string }>(
+      'flota',
+      'reasignarTecnicoVehiculo',
+      { vehiculoId, ...datos }
+    )
+  }
+
   async getReporteGlobalFlota(desde: string, hasta: string) {
     return this.callGas<{ ok: boolean; desde: string; hasta: string; resumen: any; porVehiculo: any[] }>('flota', 'obtenerReporteGlobal', { desde, hasta })
   }

@@ -68,3 +68,45 @@ export function esIpv4ValidaOVacia(ip: unknown): boolean {
     return n >= 0 && n <= 255
   })
 }
+
+function esPuntoGeoValido(lat: number, lng: number): boolean {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false
+  if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return false
+  if (lat === 0 && lng === 0) return false
+  return true
+}
+
+/**
+ * Calcula la distancia Haversine en kilómetros (radio terrestre 6371 km),
+ * redondeada a 2 decimales. Devuelve null si algún punto es inválido o (0, 0).
+ */
+export function calcularDistanciaHaversineKm(
+  lat1: number,
+  lng1: number,
+  lat2: number,
+  lng2: number
+): number | null {
+  if (!esPuntoGeoValido(lat1, lng1) || !esPuntoGeoValido(lat2, lng2)) return null
+  if (lat1 === lat2 && lng1 === lng2) return 0
+
+  const toRad = (deg: number) => (deg * Math.PI) / 180
+  const R = 6371
+  const dLat = toRad(lat2 - lat1)
+  const dLng = toRad(lng2 - lng1)
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2)
+  const clampedA = Math.min(1, Math.max(0, a))
+  const c = 2 * Math.atan2(Math.sqrt(clampedA), Math.sqrt(1 - clampedA))
+  return Math.round(R * c * 100) / 100
+}
+
+/**
+ * Estima el tiempo de desplazamiento en minutos dada una distancia en km y velocidad promedio.
+ */
+export function estimarTiempoMinutos(km: number, velocidadKmh = 35): number | null {
+  if (!Number.isFinite(km) || km < 0) return null
+  if (!Number.isFinite(velocidadKmh) || velocidadKmh <= 0) return null
+  if (km === 0) return 0
+  return Math.max(1, Math.round((km / velocidadKmh) * 60))
+}
