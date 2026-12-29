@@ -1,4 +1,17 @@
 <template>
+  <!-- Barra global de progreso de red -->
+  <div
+    id="topProgressBar"
+    aria-hidden="true"
+    class="fixed top-0 left-0 right-0 h-[3px] z-[9950] pointer-events-none overflow-hidden transition-opacity duration-200"
+    :class="isLoadingNetwork ? 'opacity-100' : 'opacity-0'"
+  >
+    <div
+      class="h-full w-1/3 bg-gradient-to-r from-[#FF5E14] via-amber-400 to-[#00A8E8] rounded-full shadow-[0_0_8px_rgba(255,94,20,0.65)]"
+      :class="isLoadingNetwork ? 'animate-teleops-progress' : ''"
+    ></div>
+  </div>
+
   <div v-if="verificandoSesion" class="min-h-screen bg-[#0B132B] flex items-center justify-center text-white text-sm font-semibold">
     Verificando sesión...
   </div>
@@ -104,6 +117,7 @@ import LoginView from '@/components/LoginView.vue'
 import ModalFrecuenciasRF from '@/components/modals/ModalFrecuenciasRF.vue'
 import { useNavigationStore } from '@/stores/navigation'
 import { useAuthStore, puedeAccederModulo, vistaDefaultPorRol } from '@/stores/auth'
+import { isLoadingNetwork } from '@/services/networkProgress'
 import type { ModuloId } from '@/types'
 
 const navStore = useNavigationStore()

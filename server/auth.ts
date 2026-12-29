@@ -1,6 +1,8 @@
 import crypto from 'crypto'
 import fs from 'fs'
+import net from 'net'
 import path from 'path'
+import tls from 'tls'
 import type { Request, Response, NextFunction } from 'express'
 import { db } from './db'
 
@@ -143,9 +145,38 @@ const LOCK_MS = 15 * 60 * 1000
 const loginAttempts = new Map<string, { count: number; lockedUntil: number }>()
 const revokedTokens = new Set<string>()
 
+// Estado OTP por correo en memoria
+const OTP_TTL_MS = 10 * 60 * 1000
+const OTP_REQ_WINDOW_MS = 15 * 60 * 1000
+const OTP_REQ_MAX = 5
+const OTP_VERIFY_MAX_ATTEMPTS = 5
+
+interface OtpRecord {
+  hash: string
+  expiresAt: number
+  intentos: number
+  usado: boolean
+}
+
+const otpStore = new Map<string, OtpRecord>()
+const otpRateLimits = new Map<string, { count: number; resetAt: number }>()
+let otpDeliveryHook: ((email: string, code: string) => void) | null = null
+
+export function setOtpDeliveryHookForTests(fn: ((email: string, code: string) => void) | null) {
+  otpDeliveryHook = fn
+}
+
+export function expireOtpForTests(email: string) {
+  const key = String(email || '').trim().toLowerCase()
+  const rec = otpStore.get(key)
+  if (rec) rec.expiresAt = Date.now() - 1000
+}
+
 export function clearAuthStateForTests() {
   loginAttempts.clear()
   revokedTokens.clear()
+  otpStore.clear()
+  otpRateLimits.clear()
 }
 
 function checkLockout(key: string): string | null {
@@ -322,11 +353,24 @@ export async function autenticarUsuario(identificadorRaw: string, credencialRaw?
 
   clearFailedAttempts(lockKey)
 
+  const fallbackEmail = `${String(tRow?.tecnico_id || identificador).toLowerCase()}@tecnico.local`
+  return emitirSesionUsuario(uRow, tRow, fallbackEmail, storedCedula)
+}
+
+function emitirSesionUsuario(
+  uRow: Record<string, any> | undefined,
+  tRow: Record<string, any> | undefined,
+  fallbackEmail: string,
+  cedulaOverride?: string
+): LoginResult {
   const rolRaw = String(uRow?.rol || 'TECNICO').trim().toUpperCase()
   const rolReal: RolTeleOps = ROLES_VALIDOS.includes(rolRaw as RolTeleOps) ? (rolRaw as RolTeleOps) : 'TECNICO'
-  const email = String(uRow?.email || tRow?.email || `${String(tRow?.tecnico_id || identificador).toLowerCase()}@tecnico.local`).trim().toLowerCase()
+  const email = String(uRow?.email || tRow?.email || fallbackEmail).trim().toLowerCase()
   const nombre = String(uRow?.nombre || tRow?.nombre || email).trim()
   const tecnicoId = String(tRow?.tecnico_id || '').trim()
+  const cedula = cedulaOverride !== undefined
+    ? cedulaOverride
+    : String(uRow?.cedula || tRow?.cedula || '').trim()
 
   const token = signSessionToken({
     email,
@@ -334,7 +378,7 @@ export async function autenticarUsuario(identificadorRaw: string, credencialRaw?
     rolReal,
     rolSim: null,
     tecnicoId,
-    cedula: storedCedula
+    cedula
   })
 
   const usuario: SessionUser = {
@@ -344,11 +388,293 @@ export async function autenticarUsuario(identificadorRaw: string, credencialRaw?
     rol: rolReal,
     rolSim: null,
     tecnicoId,
-    cedula: storedCedula,
+    cedula,
     permisos: permisosDeRol(rolReal)
   }
 
   return { ok: true, status: 200, token, usuario }
+}
+
+function normalizarYValidarEmail(emailRaw: string): string | null {
+  const email = String(emailRaw || '').trim().toLowerCase()
+  if (!email || email.length > 254 || /[\r\n]/.test(email)) return null
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return null
+  return email
+}
+
+function hashOtpCode(code: string): string {
+  return crypto.createHash('sha256').update(String(code)).digest('hex')
+}
+
+function sanitizeHeaderValue(val: string): string {
+  return String(val || '').replace(/[\r\n]+/g, ' ').trim()
+}
+
+async function enviarCorreoSmtpNativo(to: string, subject: string, bodyText: string): Promise<void> {
+  const host = String(process.env.SMTP_HOST || '').trim()
+  const port = Number(process.env.SMTP_PORT || 587)
+  const user = String(process.env.SMTP_USER || '').trim()
+  const pass = String(process.env.SMTP_PASS || '').trim()
+  const from = sanitizeHeaderValue(String(process.env.SMTP_FROM || user || 'no-reply@ocatics.com'))
+  const cleanTo = sanitizeHeaderValue(to)
+  const cleanSubject = sanitizeHeaderValue(subject)
+
+  return new Promise((resolve, reject) => {
+    let settled = false
+    let socket: net.Socket | tls.TLSSocket = port === 465
+      ? tls.connect({ host, port, servername: host })
+      : net.createConnection({ host, port })
+
+    const finish = (err?: Error) => {
+      if (settled) return
+      settled = true
+      try { socket.destroy() } catch {}
+      if (err) reject(err)
+      else resolve()
+    }
+
+    socket.setTimeout(10000, () => finish(new Error('Tiempo de espera agotado conectando al servidor SMTP.')))
+    socket.on('error', (err) => finish(err))
+
+    let buffer = ''
+    let lineResolver: ((resp: { code: number; lines: string[] }) => void) | null = null
+    let currentLines: string[] = []
+
+    const attachDataHandler = (sock: net.Socket | tls.TLSSocket) => {
+      sock.on('data', (chunk: Buffer) => {
+        buffer += chunk.toString('utf8')
+        let idx: number
+        while ((idx = buffer.indexOf('\n')) !== -1) {
+          const line = buffer.slice(0, idx).replace(/\r$/, '')
+          buffer = buffer.slice(idx + 1)
+          currentLines.push(line)
+          if (/^\d{3} /.test(line)) {
+            const code = Number(line.slice(0, 3))
+            const lines = currentLines
+            currentLines = []
+            if (lineResolver) {
+              const r = lineResolver
+              lineResolver = null
+              r({ code, lines })
+            }
+          }
+        }
+      })
+    }
+
+    const readResponse = (): Promise<{ code: number; lines: string[] }> =>
+      new Promise((res) => {
+        lineResolver = res
+      })
+
+    const sendCommand = async (cmd: string, expectedCodes: number[]): Promise<{ code: number; lines: string[] }> => {
+      const respPromise = readResponse()
+      socket.write(`${cmd}\r\n`)
+      const resp = await respPromise
+      if (!expectedCodes.includes(resp.code)) {
+        throw new Error(`SMTP error ${resp.code}: ${resp.lines.join(' | ')}`)
+      }
+      return resp
+    }
+
+    attachDataHandler(socket)
+
+    ;(async () => {
+      const greeting = await readResponse()
+      if (greeting.code !== 220) {
+        throw new Error(`SMTP greeting inesperado: ${greeting.code}`)
+      }
+
+      const ehloResp = await sendCommand('EHLO teleops.local', [250])
+      const supportsStartTls = ehloResp.lines.some((l) => /STARTTLS/i.test(l))
+
+      if (port !== 465 && supportsStartTls) {
+        await sendCommand('STARTTLS', [220])
+        await new Promise<void>((res, rej) => {
+          const tlsSock = tls.connect({ socket, servername: host }, () => {
+            socket = tlsSock
+            attachDataHandler(socket)
+            socket.on('error', (err) => finish(err))
+            res()
+          })
+          tlsSock.once('error', rej)
+        })
+        await sendCommand('EHLO teleops.local', [250])
+      }
+
+      if (user && pass) {
+        await sendCommand('AUTH LOGIN', [334])
+        await sendCommand(Buffer.from(user, 'utf8').toString('base64'), [334])
+        await sendCommand(Buffer.from(pass, 'utf8').toString('base64'), [235])
+      }
+
+      await sendCommand(`MAIL FROM:<${from}>`, [250])
+      await sendCommand(`RCPT TO:<${cleanTo}>`, [250, 251])
+      await sendCommand('DATA', [354])
+
+      const safeBody = bodyText
+        .replace(/\r?\n/g, '\r\n')
+        .split('\r\n')
+        .map((line) => (line.startsWith('.') ? `.${line}` : line))
+        .join('\r\n')
+
+      const mimeMsg = [
+        `From: TeleOps OCA TICS <${from}>`,
+        `To: <${cleanTo}>`,
+        `Subject: ${cleanSubject}`,
+        'MIME-Version: 1.0',
+        'Content-Type: text/plain; charset=utf-8',
+        '',
+        safeBody,
+        '.'
+      ].join('\r\n')
+
+      await sendCommand(mimeMsg, [250])
+      await sendCommand('QUIT', [221, 250]).catch(() => undefined)
+      finish()
+    })().catch((err) => finish(err instanceof Error ? err : new Error(String(err))))
+  })
+}
+
+export interface OtpSolicitarResult {
+  ok: boolean
+  status: number
+  mensaje?: string
+  error?: string
+}
+
+export async function solicitarOtp(emailRaw: string): Promise<OtpSolicitarResult> {
+  const email = normalizarYValidarEmail(emailRaw)
+  if (!email) {
+    return { ok: false, status: 400, error: 'Ingresa un correo electrónico válido.' }
+  }
+
+  const smtpHost = String(process.env.SMTP_HOST || '').trim()
+  if (!smtpHost && process.env.NODE_ENV === 'production') {
+    return {
+      ok: false,
+      status: 503,
+      error: 'Servicio de correo OTP (SMTP) no configurado en producción.'
+    }
+  }
+
+  const now = Date.now()
+  const rl = otpRateLimits.get(email)
+  if (rl && rl.resetAt > now) {
+    if (rl.count >= OTP_REQ_MAX) {
+      return {
+        ok: false,
+        status: 429,
+        error: 'Demasiadas solicitudes de código OTP. Intenta de nuevo en unos minutos.'
+      }
+    }
+    rl.count += 1
+  } else {
+    otpRateLimits.set(email, { count: 1, resetAt: now + OTP_REQ_WINDOW_MS })
+  }
+
+  const uRes = await db.execute({
+    sql: 'SELECT * FROM usuarios WHERE LOWER(TRIM(email)) = ? LIMIT 1',
+    args: [email]
+  })
+  const uRow = uRes.rows[0] as Record<string, any> | undefined
+
+  if (uRow && isActivoUser(uRow.activo)) {
+    const code = String(crypto.randomInt(100000, 1000000))
+    otpStore.set(email, {
+      hash: hashOtpCode(code),
+      expiresAt: now + OTP_TTL_MS,
+      intentos: 0,
+      usado: false
+    })
+
+    if (otpDeliveryHook) {
+      otpDeliveryHook(email, code)
+    } else if (smtpHost) {
+      try {
+        await enviarCorreoSmtpNativo(
+          email,
+          'TeleOps - Código de verificación (OTP)',
+          `Tu código de acceso a TeleOps es: ${code}\n\nEste código es válido por 10 minutos y es de un solo uso.`
+        )
+      } catch (err: any) {
+        console.error('[OTP-SMTP] Error enviando correo OTP:', err?.message || err)
+        return { ok: false, status: 502, error: 'No se pudo enviar el correo de verificación.' }
+      }
+    } else if (process.env.NODE_ENV !== 'production') {
+      console.log(`[OTP-DEV] Código para ${email}: ${code}`)
+    }
+  }
+
+  return {
+    ok: true,
+    status: 200,
+    mensaje: 'Si el correo está registrado, se ha enviado un código de verificación válido por 10 minutos.'
+  }
+}
+
+export async function verificarOtp(emailRaw: string, codigoRaw: string): Promise<LoginResult> {
+  const email = normalizarYValidarEmail(emailRaw)
+  const codigo = String(codigoRaw || '').trim()
+  if (!email) {
+    return { ok: false, status: 400, error: 'Ingresa un correo electrónico válido.' }
+  }
+  if (!codigo) {
+    return { ok: false, status: 400, error: 'Ingresa el código de verificación de 6 dígitos.' }
+  }
+
+  const rec = otpStore.get(email)
+  if (!rec) {
+    return { ok: false, status: 401, error: 'Código de verificación inválido o expirado.' }
+  }
+  if (rec.usado) {
+    return { ok: false, status: 401, error: 'Este código ya fue utilizado. Solicita uno nuevo.' }
+  }
+  if (Date.now() > rec.expiresAt) {
+    otpStore.delete(email)
+    return { ok: false, status: 401, error: 'El código de verificación ha expirado. Solicita uno nuevo.' }
+  }
+  if (rec.intentos >= OTP_VERIFY_MAX_ATTEMPTS) {
+    return { ok: false, status: 429, error: 'Demasiados intentos fallidos. Solicita un nuevo código OTP.' }
+  }
+
+  const candBuf = Buffer.from(hashOtpCode(codigo), 'hex')
+  const refBuf = Buffer.from(rec.hash, 'hex')
+  const match = candBuf.length === refBuf.length && crypto.timingSafeEqual(candBuf, refBuf)
+
+  if (!match) {
+    rec.intentos += 1
+    if (rec.intentos >= OTP_VERIFY_MAX_ATTEMPTS) {
+      rec.hash = ''
+      return {
+        ok: false,
+        status: 429,
+        error: 'Límite de intentos fallidos alcanzado. Código invalidado, solicita uno nuevo.'
+      }
+    }
+    return { ok: false, status: 401, error: 'Código de verificación incorrecto.' }
+  }
+
+  // Uso único: marcar como usado antes de emitir sesión
+  rec.usado = true
+
+  const uRes = await db.execute({
+    sql: 'SELECT * FROM usuarios WHERE LOWER(TRIM(email)) = ? LIMIT 1',
+    args: [email]
+  })
+  const uRow = uRes.rows[0] as Record<string, any> | undefined
+  if (!uRow || !isActivoUser(uRow.activo)) {
+    return { ok: false, status: 403, error: 'Usuario revocado o inactivo. Contacta al administrador.' }
+  }
+
+  const tRes = await db.execute({
+    sql: 'SELECT * FROM tecnicos WHERE LOWER(TRIM(email)) = ? ORDER BY activo DESC, tecnico_id ASC',
+    args: [email]
+  })
+  const tActivos = (tRes.rows as Array<Record<string, any>>).filter((r) => isActivoUser(r.activo))
+  const tRow = tActivos[0] || (tRes.rows[0] as Record<string, any> | undefined)
+
+  return emitirSesionUsuario(uRow, tRow, email)
 }
 
 export function extractBearerToken(req: Request): string {

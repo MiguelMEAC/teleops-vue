@@ -209,6 +209,7 @@ export const useAuthStore = defineStore('auth', () => {
     usuario,
     permisos,
     rolesDisponibles,
+    aplicarSesion,
     login,
     restoreSession,
     simularRol,

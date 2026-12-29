@@ -87,3 +87,19 @@ html, body {
     display: none !important;
   }
 }
+
+@keyframes teleops-progress-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  50% {
+    transform: translateX(120%);
+  }
+  100% {
+    transform: translateX(320%);
+  }
+}
+
+.animate-teleops-progress {
+  animation: teleops-progress-slide 1.35s ease-in-out infinite;
+}

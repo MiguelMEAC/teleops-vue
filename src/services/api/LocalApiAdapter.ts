@@ -1,5 +1,6 @@
 import type { ApiClient } from './ApiClient'
 import type { Ticket, Tecnico, BodegaResumen, RadioRF } from '@/types'
+import { incRequest, decRequest } from '@/services/networkProgress'
 
 const BASE_URL = 'http://localhost:3001/api'
 export const AUTH_TOKEN_STORAGE_KEY = 'teleops_vue_auth_token_v1'
@@ -19,37 +20,42 @@ export class LocalApiAdapter implements ApiClient {
   }
 
   private async request<T>(endpoint: string, options?: RequestInit): Promise<T> {
-    const token = this.getToken()
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-      ...((options?.headers as Record<string, string>) || {}),
-    }
-    if (token && !headers['Authorization']) {
-      headers['Authorization'] = `Bearer ${token}`
-    }
-
-    const res = await fetch(`${BASE_URL}${endpoint}`, {
-      ...options,
-      headers,
-    })
-
-    if (res.status === 401 && !endpoint.startsWith('/auth/login')) {
-      try {
-        if (typeof localStorage !== 'undefined') localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY)
-      } catch {}
-      if (unauthorizedHandler) {
-        try { unauthorizedHandler() } catch {}
+    incRequest()
+    try {
+      const token = this.getToken()
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        ...((options?.headers as Record<string, string>) || {}),
       }
-      if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
-        window.dispatchEvent(new CustomEvent('teleops:unauthorized'))
+      if (token && !headers['Authorization']) {
+        headers['Authorization'] = `Bearer ${token}`
       }
-    }
 
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({ error: res.statusText }))
-      throw new Error(err.error || `Error ${res.status}: ${res.statusText}`)
+      const res = await fetch(`${BASE_URL}${endpoint}`, {
+        ...options,
+        headers,
+      })
+
+      if (res.status === 401 && !endpoint.startsWith('/auth/login') && !endpoint.startsWith('/auth/otp/')) {
+        try {
+          if (typeof localStorage !== 'undefined') localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY)
+        } catch {}
+        if (unauthorizedHandler) {
+          try { unauthorizedHandler() } catch {}
+        }
+        if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+          window.dispatchEvent(new CustomEvent('teleops:unauthorized'))
+        }
+      }
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ error: res.statusText }))
+        throw new Error(err.error || `Error ${res.status}: ${res.statusText}`)
+      }
+      return await res.json()
+    } finally {
+      decRequest()
     }
-    return res.json()
   }
 
   async getTickets(): Promise<Ticket[]> {
@@ -293,6 +299,20 @@ export class LocalApiAdapter implements ApiClient {
     return this.request<{ ok: boolean; token?: string; usuario?: any; error?: string }>('/auth/login', {
       method: 'POST',
       body: JSON.stringify({ identificador, credencial }),
+    })
+  }
+
+  async solicitarOtp(email: string) {
+    return this.request<{ ok: boolean; mensaje?: string; error?: string }>('/auth/otp/solicitar', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    })
+  }
+
+  async verificarOtp(email: string, codigo: string) {
+    return this.request<{ ok: boolean; token?: string; usuario?: any; error?: string }>('/auth/otp/verificar', {
+      method: 'POST',
+      body: JSON.stringify({ email, codigo }),
     })
   }
 

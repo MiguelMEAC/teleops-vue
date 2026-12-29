@@ -4,6 +4,8 @@ import { db } from './db'
 import { seedDb, loadPrincipalCatalogs } from './seed'
 import {
   autenticarUsuario,
+  solicitarOtp,
+  verificarOtp,
   requireAuth,
   requireRole,
   signSessionToken,
@@ -49,6 +51,44 @@ app.post('/api/auth/login', async (req, res) => {
     const result = await autenticarUsuario(String(identificador), String(credencial))
     if (!result.ok) {
       return res.status(result.status).json({ ok: false, error: result.error })
+    }
+    return res.json({ ok: true, token: result.token, usuario: result.usuario })
+  } catch (err: any) {
+    return res.status(500).json({ ok: false, error: err.message })
+  }
+})
+
+app.post('/api/auth/otp/solicitar', async (req, res) => {
+  try {
+    const email = String(req.body?.email ?? '')
+    const result = await solicitarOtp(email)
+    if (!result.ok) {
+      return res.status(result.status).json({ ok: false, error: result.error })
+    }
+    return res.json({ ok: true, mensaje: result.mensaje })
+  } catch (err: any) {
+    return res.status(500).json({ ok: false, error: err.message })
+  }
+})
+
+app.post('/api/auth/otp/verificar', async (req, res) => {
+  try {
+    const email = String(req.body?.email ?? '')
+    const codigo = String(req.body?.codigo ?? req.body?.code ?? '')
+    const result = await verificarOtp(email, codigo)
+    if (!result.ok) {
+      return res.status(result.status).json({ ok: false, error: result.error })
+    }
+    if (result.usuario) {
+      await registrarCambioAudit(db, {
+        usuarioEmail: result.usuario.email,
+        entidad: 'AUTH_OTP',
+        entidadId: result.usuario.email,
+        accion: 'LOGIN_OTP',
+        campo: 'sesion',
+        valorNuevo: result.usuario.rol,
+        detalle: `Inicio de sesión por OTP (${result.usuario.rol})`
+      }).catch(() => undefined)
     }
     return res.json({ ok: true, token: result.token, usuario: result.usuario })
   } catch (err: any) {

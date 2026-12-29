@@ -198,6 +198,14 @@ export class GasApiAdapter implements ApiClient {
     return this.callGas<{ ok: boolean; token?: string; usuario?: any; error?: string }>('auth', 'iniciarSesionUsuario', { identificador, credencial })
   }
 
+  async solicitarOtp(email: string): Promise<{ ok: boolean; mensaje?: string; error?: string }> {
+    return this.callGas<{ ok: boolean; mensaje?: string; error?: string }>('auth', 'solicitarOtpCorreo', { email })
+  }
+
+  async verificarOtp(email: string, codigo: string): Promise<{ ok: boolean; token?: string; usuario?: any; error?: string }> {
+    return this.callGas<{ ok: boolean; token?: string; usuario?: any; error?: string }>('auth', 'verificarOtpCorreo', { email, codigo })
+  }
+
   async getMe() {
     return this.callGas<{ ok: boolean; usuario?: any; error?: string }>('auth', 'obtenerBootstrapInicial', {})
   }

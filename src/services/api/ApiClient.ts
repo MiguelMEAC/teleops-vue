@@ -67,6 +67,8 @@ export interface ApiClient {
 
   // M2 & M3: Auth, Workflow 11 Estados, Notificaciones, Auditoría, Bonificaciones Detalle y Catálogos v2
   login(identificador: string, credencial?: string): Promise<{ ok: boolean; token?: string; usuario?: any; error?: string }>
+  solicitarOtp(email: string): Promise<{ ok: boolean; mensaje?: string; error?: string }>
+  verificarOtp(email: string, codigo: string): Promise<{ ok: boolean; token?: string; usuario?: any; error?: string }>
   getMe(): Promise<{ ok: boolean; usuario?: any; error?: string }>
   simularRol(rol: string | null): Promise<{ ok: boolean; token?: string; usuario?: any; error?: string }>
   logout(): Promise<{ ok: boolean }>

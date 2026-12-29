@@ -618,6 +618,12 @@ import { ref, computed, watch } from 'vue'
 import { api } from '@/services/api'
 import { useTeleOpsStore } from '@/stores/teleopsStore'
 import { useAuthStore } from '@/stores/auth'
+import {
+  encolarAccionOffline,
+  esErrorDeRed,
+  useOfflineQueue,
+  type OfflineActionType,
+} from '@/services/offlineQueue'
 import { formatearEstadoLegible, obtenerBadgeEstado, normalizarPrioridad, obtenerPasoStepper } from '@/utils/ticketDisplay'
 import { obtenerBadgeEvento, extraerListaEvidencias, sanitizarUrlEvidencia } from '@/utils/eventDisplay'
 import MiniMapaModal from '@/components/modals/MiniMapaModal.vue'
@@ -644,6 +650,7 @@ const props = defineProps<{
 const emit = defineEmits(['close', 'actualizar', 'actualizado', 'programar'])
 const teleopsStore = useTeleOpsStore()
 const authStore = useAuthStore()
+const { refreshForUser } = useOfflineQueue()
 
 const tabActiva = ref<'ficha' | 'diagnostico' | 'bitacora'>('ficha')
 const miniMapaAbierto = ref(false)
@@ -884,6 +891,32 @@ function notificarYRefrescar(mensaje: string) {
   emit('close')
 }
 
+function encolarOfflineSiEsRed(
+  err: unknown,
+  tipo: OfflineActionType,
+  payload: Record<string, any>
+): boolean {
+  const emailUsuario = authStore.usuario?.email || ''
+  if (!props.ticket || !emailUsuario || !esErrorDeRed(err)) {
+    return false
+  }
+  encolarAccionOffline(emailUsuario, {
+    tipo,
+    ticketId: props.ticket.ticket_id,
+    numeroTicket: props.ticket.numero_ticket,
+    payload,
+  })
+  refreshForUser(emailUsuario)
+  accionActiva.value = null
+  window.dispatchEvent(
+    new CustomEvent('teleops:toast', {
+      detail: { mensaje: 'Sin conexión: acción guardada en cola offline para sincronizar' },
+    })
+  )
+  emit('close')
+  return true
+}
+
 async function confirmarAccionActiva() {
   if (!props.ticket || !accionActiva.value || enviandoAccion.value) return
   errorAccion.value = ''
@@ -898,6 +931,12 @@ async function confirmarAccionActiva() {
     return
   }
 
+  let payloadPosponer: {
+    estadoDestino: 'POSPONER' | 'EN_ESPERA'
+    seAsistio: boolean
+    motivoPendiente: string
+  } | null = null
+
   enviandoAccion.value = true
   try {
     if (accionActiva.value === 'novedad') {
@@ -909,11 +948,12 @@ async function confirmarAccionActiva() {
       const motivoFinal = formAccion.value.fechaSugerida
         ? `${motivo} (Fecha sugerida: ${formAccion.value.fechaSugerida})`
         : motivo
-      await api.posponerTicket(props.ticket.ticket_id, {
+      payloadPosponer = {
         estadoDestino,
         seAsistio: formAccion.value.seAsistio,
-        motivoPendiente: motivoFinal
-      })
+        motivoPendiente: motivoFinal,
+      }
+      await api.posponerTicket(props.ticket.ticket_id, payloadPosponer)
       props.ticket.estado = estadoDestino as any
       accionActiva.value = null
       notificarYRefrescar(`Orden actualizada a ${formatearEstadoLegible(estadoDestino)}.`)
@@ -951,6 +991,12 @@ async function confirmarAccionActiva() {
       notificarYRefrescar(`Orden ${props.ticket.numero_ticket || props.ticket.ticket_id} cancelada.`)
     }
   } catch (err: any) {
+    if (accionActiva.value === 'novedad' && encolarOfflineSiEsRed(err, 'registrarNovedadVisita', { motivo })) {
+      return
+    }
+    if (accionActiva.value === 'posponer' && payloadPosponer && encolarOfflineSiEsRed(err, 'posponerTicket', payloadPosponer)) {
+      return
+    }
     errorAccion.value = err?.message || 'Error ejecutando la acción operativa.'
   } finally {
     enviandoAccion.value = false
@@ -960,10 +1006,14 @@ async function confirmarAccionActiva() {
 async function ejecutarConfirmarVisita() {
   if (!props.ticket || enviandoAccion.value) return
   enviandoAccion.value = true
+  const observacion = 'Visita confirmada desde SmartHub'
   try {
-    await api.confirmarVisita(props.ticket.ticket_id, 'Visita confirmada desde SmartHub')
+    await api.confirmarVisita(props.ticket.ticket_id, observacion)
     notificarYRefrescar(`Visita confirmada en orden ${props.ticket.numero_ticket || props.ticket.ticket_id}.`)
   } catch (err: any) {
+    if (encolarOfflineSiEsRed(err, 'confirmarVisita', { observacion })) {
+      return
+    }
     window.dispatchEvent(new CustomEvent('teleops:toast', { detail: { mensaje: err?.message || 'Error al confirmar visita' } }))
   } finally {
     enviandoAccion.value = false
@@ -981,12 +1031,13 @@ async function cambiarEstado(nuevoEstado: string) {
   const prevEstado = props.ticket.estado
   props.ticket.estado = nuevoEstado as any
   teleopsStore.upsertTickets([props.ticket], true)
+  const payloadAuditar = {
+    solucion: props.ticket.solucion,
+    procedimiento: props.ticket.procedimiento,
+  }
   try {
     if (nuevoEstado === 'Auditar') {
-      await api.marcarAuditar(props.ticket.ticket_id, {
-        solucion: props.ticket.solucion,
-        procedimiento: props.ticket.procedimiento
-      })
+      await api.marcarAuditar(props.ticket.ticket_id, payloadAuditar)
     } else if (nuevoEstado === 'Cerrado') {
       await api.aprobarTicket(props.ticket.ticket_id, {
         feedback: props.ticket.solucion,
@@ -997,6 +1048,9 @@ async function cambiarEstado(nuevoEstado: string) {
   } catch (err: any) {
     props.ticket.estado = prevEstado
     teleopsStore.upsertTickets([props.ticket], true)
+    if (nuevoEstado === 'Auditar' && encolarOfflineSiEsRed(err, 'marcarAuditar', payloadAuditar)) {
+      return
+    }
     window.dispatchEvent(new CustomEvent('teleops:toast', { detail: { mensaje: 'Error actualizando estado: ' + (err?.message || 'Error de red') } }))
   } finally {
     enviandoAccion.value = false
