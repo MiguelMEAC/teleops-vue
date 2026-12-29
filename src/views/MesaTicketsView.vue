@@ -147,15 +147,87 @@
           <!-- Botón Filtros con Badge Circular -->
           <button 
             type="button" 
+            @click="mostrarFiltros = !mostrarFiltros"
+            :aria-expanded="mostrarFiltros"
             class="h-10 px-3.5 rounded-xl bg-[#0B132B] hover:bg-[#1b284f] text-white text-xs font-medium flex items-center gap-2 transition-all shadow-sm active:scale-[0.98] cursor-pointer"
           >
             <span class="material-symbols-outlined text-[17px] text-slate-200">tune</span>
             <span class="font-medium max-sm:hidden">Filtros</span>
             <span class="min-w-[18px] h-4.5 px-1 rounded-full bg-blue-500 text-white font-data-mono text-[10px] flex items-center justify-center font-semibold">
-              {{ filtroActivo !== 'todos' || busqueda || presetFecha !== 'todas' ? 1 : 0 }}
+              {{ cantidadFiltrosActivos }}
             </span>
           </button>
         </div>
+      </div>
+
+      <!-- Panel Desplegable de Filtros Avanzados (Estado, Prioridad, Tipo, Zona) -->
+      <div
+        v-if="mostrarFiltros"
+        class="mt-2.5 pt-2.5 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2"
+      >
+        <label class="block">
+          <span class="block text-[10px] font-data-mono uppercase tracking-wider text-slate-500 mb-1">Estado</span>
+          <select
+            v-model="filtroEstado"
+            class="w-full h-9 px-2.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-800 outline-none focus:bg-white focus:border-sky-700 focus:ring-2 focus:ring-sky-100 cursor-pointer"
+          >
+            <option value="">Todos los estados</option>
+            <option value="Creado">Creado</option>
+            <option value="Programado">Programado</option>
+            <option value="En Ruta">En Ruta</option>
+            <option value="Pendiente">Pendiente</option>
+            <option value="PENDIENTE_REPROGRAMACION">Pendiente Reprogramación</option>
+            <option value="POSPONER">Posponer</option>
+            <option value="EN_ESPERA">En Espera</option>
+            <option value="Auditar">Auditar</option>
+            <option value="REVISOR_SOPORTE">Revisor Soporte</option>
+            <option value="DEBUILT_PENDIENTE">DeBuilt Pendiente</option>
+            <option value="Cerrado">Cerrado</option>
+            <option value="Cancelado">Cancelado</option>
+          </select>
+        </label>
+
+        <label class="block">
+          <span class="block text-[10px] font-data-mono uppercase tracking-wider text-slate-500 mb-1">Prioridad</span>
+          <select
+            v-model="filtroPrioridad"
+            class="w-full h-9 px-2.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-800 outline-none focus:bg-white focus:border-sky-700 focus:ring-2 focus:ring-sky-100 cursor-pointer"
+          >
+            <option value="">Todas las prioridades</option>
+            <option value="Crítica">Crítica</option>
+            <option value="Alta">Alta</option>
+            <option value="Media">Media</option>
+            <option value="Baja">Baja</option>
+          </select>
+        </label>
+
+        <label class="block">
+          <span class="block text-[10px] font-data-mono uppercase tracking-wider text-slate-500 mb-1">Tipo de Servicio</span>
+          <select
+            v-model="filtroTipo"
+            class="w-full h-9 px-2.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-800 outline-none focus:bg-white focus:border-sky-700 focus:ring-2 focus:ring-sky-100 cursor-pointer"
+          >
+            <option value="">Todos los tipos</option>
+            <option value="CLIENTE">CLIENTE</option>
+            <option value="ESCUELA">ESCUELA</option>
+            <option value="INFRA">INFRA</option>
+            <option value="INTERNO">INTERNO</option>
+          </select>
+        </label>
+
+        <label class="block">
+          <span class="block text-[10px] font-data-mono uppercase tracking-wider text-slate-500 mb-1">Zona</span>
+          <input
+            v-model="filtroZona"
+            type="text"
+            list="mesa-zonas-opciones"
+            placeholder="Todas las zonas..."
+            class="w-full h-9 px-2.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-800 placeholder:text-slate-400 outline-none focus:bg-white focus:border-sky-700 focus:ring-2 focus:ring-sky-100"
+          />
+          <datalist id="mesa-zonas-opciones">
+            <option v-for="z in zonasDisponibles" :key="z" :value="z" />
+          </datalist>
+        </label>
       </div>
 
       <!-- Fila Inferior: Pestañas horizontales sobrias + Chips Fecha + Restablecer -->
@@ -251,7 +323,7 @@
         <!-- Botón Restablecer y Contador -->
         <div class="flex items-center gap-2 shrink-0 text-[11px] text-slate-500 whitespace-nowrap pl-2 border-l border-slate-200/80 ml-auto pr-1">
           <button 
-            v-if="busqueda || filtroActivo !== 'todos' || presetFecha !== 'todas'"
+            v-if="cantidadFiltrosActivos > 0"
             type="button" 
             @click="restablecerFiltros"
             class="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:text-rose-700 bg-rose-50 px-2 py-0.5 rounded-md border border-rose-200 cursor-pointer"
@@ -259,7 +331,7 @@
             <RotateCcw class="w-3 h-3" />
             <span>Restablecer</span>
           </button>
-          <span>Mostrando <strong class="text-slate-700 font-semibold font-mono">{{ ticketsFiltrados.length }} de {{ activasCount }}</strong> órdenes</span>
+          <span>Mostrando <strong class="text-slate-700 font-semibold font-mono">{{ rangoInicio }}–{{ rangoFin }} de {{ totalRegistros }}</strong> órdenes</span>
         </div>
       </div>
     </section>
@@ -312,7 +384,13 @@
     </div>
 
     <!-- 4. Rejilla Universal de Tarjetas de Tickets (Canónico UI_TicketCard) -->
-    <div v-if="ticketsFiltrados.length === 0" class="p-16 text-center bg-white rounded-2xl border border-slate-200/80 shadow-xs">
+    <div v-if="cargandoPaginado && ticketsPaginados.length === 0" class="p-16 text-center bg-white rounded-2xl border border-slate-200/80 shadow-xs">
+      <div class="w-10 h-10 rounded-full border-2 border-slate-200 border-t-[#0B132B] animate-spin mx-auto mb-3"></div>
+      <h3 class="text-sm font-bold text-slate-800">Cargando órdenes...</h3>
+      <p class="text-xs text-slate-400 mt-1">Consultando la mesa de tickets.</p>
+    </div>
+
+    <div v-else-if="ticketsPaginados.length === 0" class="p-16 text-center bg-white rounded-2xl border border-slate-200/80 shadow-xs">
       <div class="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
         <Inbox class="w-6 h-6" />
       </div>
@@ -322,7 +400,7 @@
 
     <div v-else-if="modoVista === 'tarjetas'" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
       <TicketCard 
-        v-for="t in ticketsFiltrados"
+        v-for="t in ticketsPaginados"
         :key="t.ticket_id"
         :ticket="t"
         :seleccionado="seleccionados.has(t.ticket_id)"
@@ -358,7 +436,7 @@
           </thead>
           <tbody class="divide-y divide-slate-100 text-xs">
             <tr
-              v-for="t in ticketsFiltrados"
+              v-for="t in ticketsPaginados"
               :key="t.ticket_id"
               class="hover:bg-slate-50/80 transition-colors"
               :class="seleccionados.has(t.ticket_id) ? 'bg-blue-50/40' : ''"
@@ -433,6 +511,65 @@
         </table>
       </div>
     </div>
+
+    <!-- Barra de Paginación al Pie de la Mesa -->
+    <nav
+      aria-label="Paginación de tickets"
+      class="bg-white rounded-2xl border border-slate-200/80 shadow-xs px-3.5 py-2.5 flex flex-col sm:flex-row items-center justify-between gap-2.5"
+    >
+      <div class="flex items-center gap-2 text-xs text-slate-500 flex-wrap justify-center sm:justify-start">
+        <span>
+          Mostrando
+          <strong class="font-data-mono text-slate-900 font-semibold">{{ rangoInicio }}–{{ rangoFin }}</strong>
+          de
+          <strong class="font-data-mono text-slate-900 font-semibold">{{ totalRegistros }}</strong>
+        </span>
+        <span class="text-slate-300">·</span>
+        <span>
+          Página
+          <strong class="font-data-mono text-slate-900 font-semibold">{{ paginaEfectiva }}</strong>
+          de
+          <strong class="font-data-mono text-slate-900 font-semibold">{{ totalPaginasEfectivo }}</strong>
+        </span>
+        <span v-if="cargandoPaginado" class="text-[11px] font-data-mono text-sky-700">Actualizando...</span>
+      </div>
+
+      <div class="flex items-center gap-2.5 flex-wrap justify-center">
+        <label class="inline-flex items-center gap-1.5 text-xs text-slate-600">
+          <span>Filas:</span>
+          <select
+            v-model.number="limitePagina"
+            aria-label="Filas por página"
+            class="h-8 px-2 rounded-lg bg-slate-50 border border-slate-200 text-xs font-data-mono font-semibold text-slate-800 cursor-pointer outline-none focus:bg-white focus:border-sky-700 focus:ring-2 focus:ring-sky-100"
+          >
+            <option :value="25">25</option>
+            <option :value="50">50</option>
+            <option :value="100">100</option>
+          </select>
+        </label>
+
+        <div class="inline-flex items-center gap-1.5">
+          <button
+            type="button"
+            :disabled="paginaEfectiva <= 1 || cargandoPaginado"
+            @click="irAPagina(paginaEfectiva - 1)"
+            class="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed text-slate-700 text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
+          >
+            <ChevronLeft class="w-3.5 h-3.5" />
+            <span>Anterior</span>
+          </button>
+          <button
+            type="button"
+            :disabled="paginaEfectiva >= totalPaginasEfectivo || cargandoPaginado"
+            @click="irAPagina(paginaEfectiva + 1)"
+            class="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed text-slate-700 text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
+          >
+            <span>Siguiente</span>
+            <ChevronRight class="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
+    </nav>
 
     <!-- Modal Cambio de Prioridad en Lote -->
     <Teleport to="body">
@@ -579,7 +716,9 @@ import {
   Table2,
   Layers,
   ClipboardCheck,
-  AlertTriangle
+  AlertTriangle,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-vue-next'
 
 type ModoVista = 'tarjetas' | 'tabla'
@@ -640,15 +779,97 @@ function esTicketCriticoOAlto(t: Ticket): boolean {
   return ['critica', 'alta'].includes(normalizarPrioridad(t.prioridad).clave)
 }
 
+interface ResumenServidorMesa {
+  total: number
+  activos: number
+  creadosProgramados: number
+  pendienteReprogEspera: number
+  auditarRevisor: number
+  cerrados: number
+  criticaAlta: number
+  porEstado?: Record<string, number>
+}
+
+interface TicketsPaginadoParams {
+  page?: number
+  limit?: number
+  q?: string
+  estado?: string
+  prioridad?: string
+  tipo?: string
+  zona?: string
+}
+
+interface TicketsPaginadoResponse {
+  ok: boolean
+  items: any[]
+  total: number
+  page: number
+  limit: number
+  totalPages: number
+  resumen: ResumenServidorMesa
+}
+
 const nav = useNavigationStore()
 const teleopsStore = useTeleOpsStore()
 const tickets = ref<Ticket[]>(teleopsStore.queryTickets())
 const busqueda = ref('')
+const busquedaDebounced = ref('')
 const filtroActivo = ref<FiltroMesa>('todos')
+const filtroEstado = ref('')
+const filtroPrioridad = ref('')
+const filtroTipo = ref('')
+const filtroZona = ref('')
+const zonaDebounced = ref('')
+const mostrarFiltros = ref(false)
 const orden = ref('recientes')
 const presetFecha = ref('todas')
 const modoVista = ref<ModoVista>(leerModoVistaGuardado())
 const seleccionados = ref(new Set<string>())
+
+// Estado reactivo de paginación server-side
+const paginaActual = ref(1)
+const limitePagina = ref<25 | 50 | 100>(50)
+const totalServidor = ref(0)
+const totalPaginas = ref(1)
+const resumenServidor = ref<any>(null)
+const cargandoPaginado = ref(false)
+const usandoPaginacionServidor = ref(false)
+
+let debounceTimer: ReturnType<typeof setTimeout> | null = null
+let ultimaSolicitudId = 0
+let omitirRecargaPagina = false
+
+watch([busqueda, filtroZona], ([nuevaBusqueda, nuevaZona]) => {
+  if (debounceTimer) clearTimeout(debounceTimer)
+  debounceTimer = setTimeout(() => {
+    busquedaDebounced.value = nuevaBusqueda
+    zonaDebounced.value = nuevaZona
+  }, 250)
+})
+
+watch(
+  [busquedaDebounced, filtroActivo, filtroEstado, filtroPrioridad, filtroTipo, zonaDebounced, limitePagina],
+  () => {
+    if (paginaActual.value !== 1) {
+      paginaActual.value = 1
+      return
+    }
+    if (usandoPaginacionServidor.value) {
+      cargarTickets()
+    }
+  }
+)
+
+watch(paginaActual, () => {
+  if (omitirRecargaPagina) {
+    omitirRecargaPagina = false
+    return
+  }
+  if (usandoPaginacionServidor.value) {
+    cargarTickets()
+  }
+})
 
 watch(modoVista, (nuevoModo) => {
   const limpio: ModoVista = nuevoModo === 'tabla' ? 'tabla' : 'tarjetas'
@@ -672,31 +893,133 @@ const modalPrioridadLoteVisible = ref(false)
 const prioridadLoteSeleccionada = ref<PrioridadOpcion>('Alta')
 const actualizandoPrioridadLote = ref(false)
 
-const activasCount = computed(() => tickets.value.filter(esTicketActivo).length)
-const cerradosCount = computed(() => tickets.value.filter(esTicketCerrado).length)
-const creadosCount = computed(() => tickets.value.filter(t => normalizarEstadoClave(t.estado) === 'CREADO').length)
-const programadosCount = computed(() => tickets.value.filter(t => ['PROGRAMADO', 'EN_RUTA'].includes(normalizarEstadoClave(t.estado))).length)
-const creadosProgramadosCount = computed(() => tickets.value.filter(esTicketCreadoOProgramado).length)
-const esperaReprogCount = computed(() => tickets.value.filter(esTicketPendienteEspera).length)
-const auditarCount = computed(() => tickets.value.filter(esTicketAuditar).length)
-const criticosCount = computed(() => tickets.value.filter(esTicketCriticoOAlto).length)
+function contarEstadosResumen(clavesObjetivo: string[]): number | null {
+  const porEstado = resumenServidor.value?.porEstado as Record<string, number> | undefined
+  if (!porEstado || typeof porEstado !== 'object') return null
+  return Object.entries(porEstado).reduce((acc, [clave, cantidad]) => {
+    return clavesObjetivo.includes(normalizarEstadoClave(clave)) ? acc + Number(cantidad || 0) : acc
+  }, 0)
+}
+
+function coincidePresetFecha(t: Ticket, preset: string): boolean {
+  if (!preset || preset === 'todas') return true
+  const raw = t.fecha_programada || t.fecha_creacion
+  if (!raw) return false
+  const fecha = new Date(raw)
+  if (Number.isNaN(fecha.getTime())) return true
+  const ahora = new Date()
+  const inicioHoy = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate())
+  if (preset === 'hoy') {
+    const finHoy = new Date(inicioHoy.getTime() + 86400000)
+    return fecha >= inicioHoy && fecha < finHoy
+  }
+  if (preset === '7dias') {
+    return fecha >= new Date(inicioHoy.getTime() - 6 * 86400000)
+  }
+  if (preset === 'mes') {
+    return fecha.getFullYear() === ahora.getFullYear() && fecha.getMonth() === ahora.getMonth()
+  }
+  return true
+}
+
+function ordenarListaTickets(lista: Ticket[]): Ticket[] {
+  if (lista.length <= 1) return lista
+  const copia = [...lista]
+  if (orden.value === 'antiguos') {
+    return copia.sort((a, b) => String(a.fecha_creacion || '').localeCompare(String(b.fecha_creacion || '')))
+  }
+  if (orden.value === 'prioridad') {
+    const peso: Record<string, number> = { critica: 0, alta: 1, media: 2, baja: 3 }
+    return copia.sort((a, b) => (peso[normalizarPrioridad(a.prioridad).clave] ?? 9) - (peso[normalizarPrioridad(b.prioridad).clave] ?? 9))
+  }
+  if (orden.value === 'sla') {
+    return copia.sort((a, b) => Number(a.sla_dias ?? 999) - Number(b.sla_dias ?? 999))
+  }
+  return copia
+}
+
+const zonasDisponibles = computed(() => {
+  const set = new Set<string>()
+  tickets.value.forEach(t => {
+    const z = String(t.zona || '').trim()
+    if (z) set.add(z)
+  })
+  return Array.from(set).sort((a, b) => a.localeCompare(b))
+})
+
+const cantidadFiltrosActivos = computed(() => {
+  return [
+    Boolean(busqueda.value.trim()),
+    filtroActivo.value !== 'todos',
+    Boolean(filtroEstado.value),
+    Boolean(filtroPrioridad.value),
+    Boolean(filtroTipo.value),
+    Boolean(filtroZona.value.trim()),
+    presetFecha.value !== 'todas'
+  ].filter(Boolean).length
+})
+
+const activasCount = computed(() =>
+  resumenServidor.value ? Number(resumenServidor.value.activos ?? 0) : tickets.value.filter(esTicketActivo).length
+)
+const cerradosCount = computed(() =>
+  resumenServidor.value ? Number(resumenServidor.value.cerrados ?? 0) : tickets.value.filter(esTicketCerrado).length
+)
+const creadosCount = computed(() => {
+  const srv = contarEstadosResumen(['CREADO'])
+  return srv !== null ? srv : tickets.value.filter(t => normalizarEstadoClave(t.estado) === 'CREADO').length
+})
+const programadosCount = computed(() => {
+  const srv = contarEstadosResumen(['PROGRAMADO', 'EN_RUTA'])
+  return srv !== null ? srv : tickets.value.filter(t => ['PROGRAMADO', 'EN_RUTA'].includes(normalizarEstadoClave(t.estado))).length
+})
+const creadosProgramadosCount = computed(() =>
+  resumenServidor.value ? Number(resumenServidor.value.creadosProgramados ?? 0) : tickets.value.filter(esTicketCreadoOProgramado).length
+)
+const esperaReprogCount = computed(() =>
+  resumenServidor.value ? Number(resumenServidor.value.pendienteReprogEspera ?? 0) : tickets.value.filter(esTicketPendienteEspera).length
+)
+const auditarCount = computed(() =>
+  resumenServidor.value ? Number(resumenServidor.value.auditarRevisor ?? 0) : tickets.value.filter(esTicketAuditar).length
+)
+const criticosCount = computed(() =>
+  resumenServidor.value ? Number(resumenServidor.value.criticaAlta ?? 0) : tickets.value.filter(esTicketCriticoOAlto).length
+)
 const criticaSoloCount = computed(() => tickets.value.filter(t => normalizarPrioridad(t.prioridad).clave === 'critica').length)
 const altaSoloCount = computed(() => tickets.value.filter(t => normalizarPrioridad(t.prioridad).clave === 'alta').length)
 
 const ticketsFiltrados = computed(() => {
-  return tickets.value.filter(t => {
-    // Filtro por texto
-    if (busqueda.value) {
-      const q = busqueda.value.toLowerCase()
-      const match = t.numero_ticket.toLowerCase().includes(q) ||
-        t.cliente_nombre.toLowerCase().includes(q) ||
-        t.actividad.toLowerCase().includes(q) ||
-        t.zona.toLowerCase().includes(q)
-      if (!match) return false
+  const filtrados = tickets.value.filter(t => {
+    // En modo paginado servidor, q/estado/prioridad/tipo/zona ya vienen filtrados desde backend
+    if (!usandoPaginacionServidor.value) {
+      if (busqueda.value) {
+        const q = busqueda.value.toLowerCase()
+        const match = String(t.numero_ticket || '').toLowerCase().includes(q) ||
+          String(t.cliente_nombre || '').toLowerCase().includes(q) ||
+          String(t.actividad || '').toLowerCase().includes(q) ||
+          String(t.zona || '').toLowerCase().includes(q)
+        if (!match) return false
+      }
+      if (filtroEstado.value && normalizarEstadoClave(t.estado) !== normalizarEstadoClave(filtroEstado.value)) {
+        return false
+      }
+      if (filtroPrioridad.value && normalizarPrioridad(t.prioridad).clave !== normalizarPrioridad(filtroPrioridad.value).clave) {
+        return false
+      }
+      if (filtroTipo.value && String(t.tipo_servicio || '').toUpperCase() !== filtroTipo.value.toUpperCase()) {
+        return false
+      }
+      if (filtroZona.value.trim() && !String(t.zona || '').toLowerCase().includes(filtroZona.value.trim().toLowerCase())) {
+        return false
+      }
     }
 
-    // Filtro por pestaña / KPI (soporta los 11 estados)
-    if (filtroActivo.value === 'todos') return esTicketActivo(t)
+    if (!coincidePresetFecha(t, presetFecha.value)) return false
+
+    // Filtro por pestaña / KPI
+    if (filtroActivo.value === 'todos') {
+      return usandoPaginacionServidor.value ? true : esTicketActivo(t)
+    }
     if (filtroActivo.value === 'criticos') return esTicketCriticoOAlto(t)
     if (filtroActivo.value === 'asignar') return ['Creado', 'Pendiente', 'PENDIENTE_REPROGRAMACION', 'POSPONER', 'EN_ESPERA'].includes(t.estado) || esTicketPendienteEspera(t) || normalizarEstadoClave(t.estado) === 'CREADO'
     if (filtroActivo.value === 'creados_programados') return esTicketCreadoOProgramado(t)
@@ -707,14 +1030,52 @@ const ticketsFiltrados = computed(() => {
 
     return true
   })
+
+  return ordenarListaTickets(filtrados)
 })
+
+const totalRegistros = computed(() =>
+  usandoPaginacionServidor.value ? totalServidor.value : ticketsFiltrados.value.length
+)
+
+const totalPaginasEfectivo = computed(() =>
+  usandoPaginacionServidor.value
+    ? Math.max(1, totalPaginas.value)
+    : Math.max(1, Math.ceil(ticketsFiltrados.value.length / limitePagina.value))
+)
+
+const paginaEfectiva = computed(() =>
+  Math.min(Math.max(1, paginaActual.value), totalPaginasEfectivo.value)
+)
+
+const ticketsPaginados = computed(() => {
+  if (usandoPaginacionServidor.value) {
+    return ticketsFiltrados.value
+  }
+  const inicio = (paginaEfectiva.value - 1) * limitePagina.value
+  return ticketsFiltrados.value.slice(inicio, inicio + limitePagina.value)
+})
+
+const rangoInicio = computed(() => {
+  if (totalRegistros.value === 0 || ticketsPaginados.value.length === 0) return 0
+  return (paginaEfectiva.value - 1) * limitePagina.value + 1
+})
+
+const rangoFin = computed(() => {
+  if (totalRegistros.value === 0 || ticketsPaginados.value.length === 0) return 0
+  return Math.min(rangoInicio.value + ticketsPaginados.value.length - 1, totalRegistros.value)
+})
+
+const totalGlobalKpi = computed(() =>
+  resumenServidor.value ? Number(resumenServidor.value.total ?? totalServidor.value ?? 0) : tickets.value.length
+)
 
 const kpisBento = computed(() => [
   {
     id: 'todos',
     titulo: 'Activos / Visibles',
     valor: activasCount.value,
-    subtexto: `${ticketsFiltrados.value.length} visibles · ${tickets.value.length} total`,
+    subtexto: `${ticketsPaginados.value.length} visibles · ${totalGlobalKpi.value} total`,
     filtro: 'todos' as FiltroMesa,
     icono: Layers,
     claseActiva: 'border-[#0B132B] ring-1 ring-[#0B132B]/20',
@@ -770,7 +1131,7 @@ const kpisBento = computed(() => [
     id: 'cerradas',
     titulo: 'Cerrados',
     valor: cerradosCount.value,
-    subtexto: `${tickets.value.length > 0 ? Math.round((cerradosCount.value / tickets.value.length) * 100) : 0}% del total`,
+    subtexto: `${totalGlobalKpi.value > 0 ? Math.round((cerradosCount.value / totalGlobalKpi.value) * 100) : 0}% del total`,
     filtro: 'cerradas' as FiltroMesa,
     icono: CheckCircle2,
     claseActiva: 'border-emerald-600 ring-1 ring-emerald-600/20',
@@ -784,7 +1145,7 @@ const kpisBento = computed(() => [
     id: 'criticos',
     titulo: 'Crítica / Alta',
     valor: criticosCount.value,
-    subtexto: `${criticaSoloCount.value} crít · ${altaSoloCount.value} alta`,
+    subtexto: resumenServidor.value ? 'Prioridad crítica o alta' : `${criticaSoloCount.value} crít · ${altaSoloCount.value} alta`,
     filtro: 'criticos' as FiltroMesa,
     icono: AlertTriangle,
     claseActiva: 'border-rose-600 ring-1 ring-rose-600/20',
@@ -797,8 +1158,15 @@ const kpisBento = computed(() => [
 ])
 
 const todosVisiblesSeleccionados = computed(() => {
-  return ticketsFiltrados.value.length > 0 && ticketsFiltrados.value.every(t => seleccionados.value.has(t.ticket_id))
+  return ticketsPaginados.value.length > 0 && ticketsPaginados.value.every(t => seleccionados.value.has(t.ticket_id))
 })
+
+function irAPagina(nuevaPagina: number) {
+  const destino = Math.min(Math.max(1, nuevaPagina), totalPaginasEfectivo.value)
+  if (destino !== paginaActual.value) {
+    paginaActual.value = destino
+  }
+}
 
 function toggleFiltroKpi(clave: FiltroMesa) {
   if (clave === 'todos') {
@@ -814,9 +1182,9 @@ function cambiarModoVista(vista: ModoVista) {
 
 function toggleSeleccionarTodosVisibles() {
   if (todosVisiblesSeleccionados.value) {
-    ticketsFiltrados.value.forEach(t => seleccionados.value.delete(t.ticket_id))
+    ticketsPaginados.value.forEach(t => seleccionados.value.delete(t.ticket_id))
   } else {
-    ticketsFiltrados.value.forEach(t => seleccionados.value.add(t.ticket_id))
+    ticketsPaginados.value.forEach(t => seleccionados.value.add(t.ticket_id))
   }
 }
 
@@ -858,7 +1226,7 @@ async function confirmarPrioridadLote() {
       t.prioridad = nuevaPrio
     }
   })
-  teleopsStore.upsertTickets(tickets.value, true)
+  teleopsStore.upsertTickets(tickets.value, !usandoPaginacionServidor.value)
   try {
     await api.actualizarPrioridadLote(ids, nuevaPrio)
     modalPrioridadLoteVisible.value = false
@@ -868,7 +1236,7 @@ async function confirmarPrioridadLote() {
     tickets.value.forEach(t => {
       if (prevMap.has(t.ticket_id)) t.prioridad = prevMap.get(t.ticket_id)!
     })
-    teleopsStore.upsertTickets(tickets.value, true)
+    teleopsStore.upsertTickets(tickets.value, !usandoPaginacionServidor.value)
     window.dispatchEvent(new CustomEvent('teleops:toast', { detail: { mensaje: 'Error actualizando prioridad en lote: ' + (err?.message || 'Error') } }))
   } finally {
     actualizandoPrioridadLote.value = false
@@ -909,10 +1277,18 @@ function exportarSeleccionados() {
 }
 
 function restablecerFiltros() {
+  if (debounceTimer) clearTimeout(debounceTimer)
   busqueda.value = ''
+  busquedaDebounced.value = ''
   filtroActivo.value = 'todos'
+  filtroEstado.value = ''
+  filtroPrioridad.value = ''
+  filtroTipo.value = ''
+  filtroZona.value = ''
+  zonaDebounced.value = ''
   orden.value = 'recientes'
   presetFecha.value = 'todas'
+  paginaActual.value = 1
 }
 
 function exportarCSV() {
@@ -952,11 +1328,17 @@ function onTicketActualizado(ticketActualizado: Ticket) {
     tickets.value[idx] = { ...tickets.value[idx], ...ticketActualizado }
     teleopsStore.upsertTickets([tickets.value[idx]], false)
   }
+  if (usandoPaginacionServidor.value) {
+    cargarTickets()
+  }
 }
 
 function onTicketCreado(nuevoTicket: Ticket) {
   tickets.value.unshift(nuevoTicket)
   teleopsStore.upsertTickets([nuevoTicket], false)
+  if (usandoPaginacionServidor.value) {
+    cargarTickets()
+  }
 }
 
 function abrirFrecuencias(torre: string) {
@@ -969,17 +1351,75 @@ function verMapa(coords: any) {
   }
 }
 
+function resolverEstadoParaServidor(): string | undefined {
+  if (filtroEstado.value) return filtroEstado.value
+  if (filtroActivo.value === 'cerradas') return 'Cerrado'
+  if (filtroActivo.value === 'auditar') return 'Auditar'
+  return undefined
+}
+
 async function cargarTickets() {
+  const solicitudId = ++ultimaSolicitudId
   const cached = teleopsStore.queryTickets()
   if (cached.length > 0 && tickets.value.length === 0) {
     tickets.value = cached
   }
+
+  cargandoPaginado.value = true
   try {
+    const fnPaginado = (api as unknown as {
+      getTicketsPaginado?: (params?: TicketsPaginadoParams) => Promise<TicketsPaginadoResponse>
+    }).getTicketsPaginado
+
+    if (typeof fnPaginado === 'function') {
+      const params: TicketsPaginadoParams = {
+        page: paginaActual.value,
+        limit: limitePagina.value,
+        q: busquedaDebounced.value.trim() || undefined,
+        estado: resolverEstadoParaServidor(),
+        prioridad: filtroPrioridad.value || undefined,
+        tipo: filtroTipo.value || undefined,
+        zona: zonaDebounced.value.trim() || undefined
+      }
+
+      try {
+        const resp = await fnPaginado.call(api, params)
+        if (solicitudId !== ultimaSolicitudId) return
+        if (resp && resp.ok !== false && Array.isArray(resp.items)) {
+          usandoPaginacionServidor.value = true
+          tickets.value = resp.items
+          totalServidor.value = Number(resp.total ?? resp.items.length) || 0
+          const totalPags = Math.max(1, Number(resp.totalPages ?? Math.ceil(totalServidor.value / limitePagina.value)) || 1)
+          totalPaginas.value = totalPags
+          const pagResp = Math.min(Math.max(1, Number(resp.page ?? paginaActual.value) || 1), totalPags)
+          if (pagResp !== paginaActual.value) {
+            omitirRecargaPagina = true
+            paginaActual.value = pagResp
+          }
+          resumenServidor.value = resp.resumen || null
+          teleopsStore.upsertTickets(resp.items, false)
+          return
+        }
+      } catch (errPag) {
+        if (solicitudId !== ultimaSolicitudId) return
+        console.warn('Fallo paginación server-side, usando fallback getTickets():', errPag)
+      }
+    }
+
     const lista = await api.getTickets()
-    tickets.value = lista
-    teleopsStore.upsertTickets(lista, true)
+    if (solicitudId !== ultimaSolicitudId) return
+    usandoPaginacionServidor.value = false
+    resumenServidor.value = null
+    tickets.value = Array.isArray(lista) ? lista : []
+    totalServidor.value = tickets.value.length
+    totalPaginas.value = Math.max(1, Math.ceil(tickets.value.length / limitePagina.value))
+    teleopsStore.upsertTickets(tickets.value, true)
   } catch (e) {
     console.error('Error cargando tickets:', e)
+  } finally {
+    if (solicitudId === ultimaSolicitudId) {
+      cargandoPaginado.value = false
+    }
   }
 }
 
@@ -989,6 +1429,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  if (debounceTimer) clearTimeout(debounceTimer)
   window.removeEventListener('teleops:refrescar', cargarTickets)
 })
 </script>

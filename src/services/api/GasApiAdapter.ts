@@ -290,4 +290,90 @@ export class GasApiAdapter implements ApiClient {
   async subirEvidenciaTicket(ticketId: string, payload: { nombre: string; mime: string; base64: string }) {
     return this.callGas<{ ok: boolean; url: string; bytes: number; mime: string; evidencias_url?: string }>('tickets', 'subsanarEvidenciasTicket', { ticketId, evidencias: [payload] })
   }
+
+  // --- M5D: PARIDAD EN GAS ---
+  async getTicketsPaginado(
+    params: { page?: number; limit?: number; q?: string; estado?: string; prioridad?: string; tipo?: string; zona?: string } = {}
+  ) {
+    return this.callGas<{
+      ok: boolean
+      items: any[]
+      total: number
+      page: number
+      limit: number
+      totalPages: number
+      resumen: {
+        total: number
+        activos: number
+        creadosProgramados: number
+        pendienteReprogEspera: number
+        auditarRevisor: number
+        cerrados: number
+        criticaAlta: number
+        porEstado?: Record<string, number>
+      }
+    }>('tickets', 'listarTicketsPaginado', params)
+  }
+
+  async getCatalogoPaginado(
+    entidad: 'clientes' | 'escuelas' | 'infraestructura' | 'actividades' | 'tecnicos' | 'usuarios',
+    params: { page?: number; limit?: number; q?: string; zona?: string; activo?: string } = {}
+  ) {
+    return this.callGas<{ ok: boolean; entidad: string; items: any[]; total: number; page: number; limit: number; totalPages: number }>(
+      'catalogos',
+      'listarEntidadAdminPaginado',
+      { entidad, ...params }
+    )
+  }
+
+  async getSaludBD() {
+    return this.callGas<{
+      ok: boolean
+      fecha: string
+      dbPath: string
+      dbBytes: number
+      walBytes: number
+      shmBytes: number
+      totalDbBytes: number
+      quickCheck: string
+      uploadsCount: number
+      uploadsBytes: number
+      tablas: Array<{ tabla: string; filas: number; historica: boolean }>
+      elegiblesArchivado: { tickets: number; asignaciones: number; cambios: number; notificacionesPurgar: number }
+    }>('admin', 'diagnosticarSaludBD', {})
+  }
+
+  async ejecutarCierre7PM(dryRun = false): Promise<{
+    ok: boolean
+    dryRun: boolean
+    hoyBogota: string
+    elegibles: number
+    procesados: number
+    tickets: Array<{ ticket_id: string; fecha_programada: string; cliente_nombre?: string; tecnico_nombre?: string }>
+  }> {
+    void dryRun
+    throw new Error('Cierre 7 PM no disponible como RPC público en GAS (se ejecuta por trigger programado).')
+  }
+
+  async ejecutarArchivado(params: { dryRun?: boolean; diasLimite?: number; diasNotif?: number } = {}) {
+    return this.callGas<{
+      ok: boolean
+      dryRun: boolean
+      diasLimite: number
+      diasNotif: number
+      tickets: number
+      asignaciones: number
+      cambios: number
+      cambiosFlota: number
+      notificacionesPurgadas: number
+    }>('admin', 'archivarTicketsHistoricos', params)
+  }
+
+  async compactarBD() {
+    return this.callGas<{ ok: boolean; bytesAntes: number; bytesDespues: number; bytesLiberados: number; duracionMs: number }>(
+      'admin',
+      'compactarHojasBD',
+      {}
+    )
+  }
 }

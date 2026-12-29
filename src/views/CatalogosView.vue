@@ -16,6 +16,7 @@
     </div>
 
     <SystemAuditTab v-if="tabActiva === 'Auditoria' && authStore.can('admin')" />
+    <MantenimientoTab v-else-if="tabActiva === 'Mantenimiento' && authStore.can('admin')" />
 
     <template v-else>
     <!-- 2. TARJETA HEADER HERO & CONTROLES -->
@@ -32,7 +33,7 @@
               </h1>
               <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                {{ itemsFiltrados.length }} registros
+                {{ totalRegistros }} registros
               </span>
             </div>
             <p class="text-xs text-slate-400 mt-0.5">Catálogo maestro corporativo y administración de infraestructura</p>
@@ -75,6 +76,7 @@
             v-model="busqueda"
             type="text" 
             :placeholder="'Buscar ' + tabConfigActual.label.toLowerCase() + ' por ID, nombre, municipio...'"
+            @input="onInputBusqueda"
             class="w-full h-10 pl-9 pr-3 bg-slate-50 border border-slate-200/80 rounded-xl text-xs text-slate-800 placeholder:text-slate-400 outline-none focus:bg-white focus:border-sky-700"
           />
         </div>
@@ -85,7 +87,7 @@
             type="button"
             class="h-10 px-3 rounded-xl border text-xs font-medium transition-all cursor-pointer"
             :class="mostrarSoloActivos ? 'bg-slate-100 border-slate-300 text-slate-800 font-bold' : 'bg-white border-slate-200 text-slate-600'"
-            @click="mostrarSoloActivos = !mostrarSoloActivos"
+            @click="toggleSoloActivos"
           >
             {{ mostrarSoloActivos ? 'Solo Activos' : 'Todos (incluye bajas)' }}
           </button>
@@ -114,7 +116,7 @@
                 <span>Cargando catálogo maestro...</span>
               </td>
             </tr>
-            <tr v-else-if="itemsFiltrados.length === 0">
+            <tr v-else-if="itemsVisibles.length === 0">
               <td colspan="6" class="px-4 py-12 text-center text-slate-400">
                 <Inbox class="w-8 h-8 text-slate-300 mx-auto mb-2" />
                 <span class="font-medium text-slate-600">No se encontraron registros</span>
@@ -190,15 +192,43 @@
           </tbody>
         </table>
       </div>
-      <div v-if="itemsFiltrados.length > limiteVisual" class="px-4 py-2.5 bg-slate-50 border-t border-slate-200/80 flex items-center justify-between text-xs text-slate-500">
-        <span>Mostrando {{ itemsVisibles.length }} de {{ itemsFiltrados.length }} registros (usa el buscador para filtrar)</span>
-        <button
-          type="button"
-          class="px-3 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 font-semibold hover:bg-slate-100 cursor-pointer"
-          @click="limiteVisual += 100"
-        >
-          Ver 100 más
-        </button>
+      <div class="px-4 py-2.5 bg-slate-50 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+        <span class="font-mono text-[11px]">
+          Mostrando {{ rangoInicio }}–{{ rangoFin }} de {{ totalRegistros }}
+        </span>
+        <div class="flex items-center gap-2 flex-wrap">
+          <label class="inline-flex items-center gap-1.5 text-[11px] text-slate-500">
+            <span>Mostrar</span>
+            <select
+              v-model.number="limitePagina"
+              @change="onCambioLimite"
+              class="h-7 px-2 rounded-lg border border-slate-200 bg-white text-slate-700 font-mono text-xs font-semibold outline-none focus:border-sky-600"
+            >
+              <option :value="25">25</option>
+              <option :value="50">50</option>
+              <option :value="100">100</option>
+            </select>
+          </label>
+          <span class="text-[11px] font-mono text-slate-500 px-1">
+            Pág. {{ paginaActual }} / {{ totalPaginas }}
+          </span>
+          <button
+            type="button"
+            :disabled="cargando || paginaActual <= 1"
+            @click="irAPagina(paginaActual - 1)"
+            class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 font-semibold hover:bg-slate-100 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            Anterior
+          </button>
+          <button
+            type="button"
+            :disabled="cargando || paginaActual >= totalPaginas"
+            @click="irAPagina(paginaActual + 1)"
+            class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 font-semibold hover:bg-slate-100 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            Siguiente
+          </button>
+        </div>
       </div>
     </div>
 
@@ -340,12 +370,13 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { api } from '@/services/api'
 import { useTeleOpsStore } from '@/stores/teleopsStore'
 import { useAuthStore } from '@/stores/auth'
 import ModalClienteCrud from '@/components/modals/ModalClienteCrud.vue'
 import SystemAuditTab from '@/components/catalogos/SystemAuditTab.vue'
+import MantenimientoTab from '@/components/catalogos/MantenimientoTab.vue'
 import CatalogEntityModal, { type EntidadModalTipo } from '@/components/catalogos/CatalogEntityModal.vue'
 import { 
   UserCheck, 
@@ -356,6 +387,7 @@ import {
   Users, 
   ShieldCheck, 
   History,
+  Database,
   RotateCw, 
   Plus, 
   Search, 
@@ -367,7 +399,7 @@ import {
   X 
 } from 'lucide-vue-next'
 
-type EntidadTab = 'Clientes' | 'Escuelas' | 'Infraestructura' | 'Actividades' | 'Materiales' | 'Tecnicos' | 'Usuarios' | 'Auditoria'
+type EntidadTab = 'Clientes' | 'Escuelas' | 'Infraestructura' | 'Actividades' | 'Materiales' | 'Tecnicos' | 'Usuarios' | 'Auditoria' | 'Mantenimiento'
 
 const tabs = [
   { id: 'Clientes' as EntidadTab, label: 'Clientes', singular: 'Cliente', icono: UserCheck, soloAdmin: false },
@@ -378,6 +410,7 @@ const tabs = [
   { id: 'Tecnicos' as EntidadTab, label: 'Técnicos', singular: 'Técnico', icono: Users, soloAdmin: false },
   { id: 'Usuarios' as EntidadTab, label: 'Usuarios', singular: 'Usuario', icono: ShieldCheck, soloAdmin: true },
   { id: 'Auditoria' as EntidadTab, label: 'Auditoría Sistema', singular: 'Evento', icono: History, soloAdmin: true },
+  { id: 'Mantenimiento' as EntidadTab, label: 'Mantenimiento BD', singular: 'Mantenimiento', icono: Database, soloAdmin: true },
 ]
 
 const teleopsStore = useTeleOpsStore()
@@ -440,6 +473,108 @@ const catalogoMock = ref<Partial<Record<EntidadTab, any[]>>>({
   ]
 })
 
+type EntidadPaginadaApi = 'clientes' | 'escuelas' | 'infraestructura' | 'actividades' | 'tecnicos' | 'usuarios'
+
+const MAPA_ENTIDAD_PAGINADO: Partial<Record<EntidadTab, EntidadPaginadaApi>> = {
+  Clientes: 'clientes',
+  Escuelas: 'escuelas',
+  Infraestructura: 'infraestructura',
+  Actividades: 'actividades',
+  Tecnicos: 'tecnicos',
+  Usuarios: 'usuarios',
+}
+
+const paginaActual = ref(1)
+const limitePagina = ref<25 | 50 | 100>(25)
+const totalPaginadoApi = ref(0)
+const totalPaginasApi = ref(1)
+const itemsPaginadosApi = ref<any[]>([])
+const usandoPaginadoApi = ref(false)
+let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null
+let reqSeq = 0
+
+function normalizarItemCatalogo(tab: EntidadTab, raw: any): any {
+  if (tab === 'Clientes') {
+    const activoVal = typeof raw.activo === 'boolean'
+      ? raw.activo
+      : String(raw.activo || 'SI').toUpperCase() !== 'NO'
+    return {
+      ...raw,
+      id: raw.cliente_id || raw.id,
+      cliente_id: raw.cliente_id || raw.id,
+      codigo: raw.codigo || raw.numero_abonado || raw.cliente_id || raw.id,
+      nombre: raw.nombre || raw.nombre_completo || raw.cliente_id,
+      nombre_completo: raw.nombre_completo || raw.nombre || '',
+      municipio: raw.municipio || raw.zona || '',
+      zona: raw.zona || raw.municipio || '',
+      atributo: raw.atributo || [raw.tecnologia, raw.nodo].filter(Boolean).join(' · ') || 'CLIENTE',
+      activo: activoVal,
+    }
+  }
+  if (tab === 'Escuelas') {
+    return {
+      ...raw,
+      id: raw.escuela_id || raw.id,
+      codigo: raw.codigo_dane || raw.escuela_id || raw.id,
+      nombre: raw.establecimiento || raw.sede || raw.nombre || raw.escuela_id,
+      atributo: raw.tecnologia || raw.nodo || raw.atributo || 'ESCUELA',
+      activo: String(raw.activo || 'SI').toUpperCase() !== 'NO',
+    }
+  }
+  if (tab === 'Infraestructura') {
+    return {
+      ...raw,
+      id: raw.infra_id || raw.id,
+      codigo: raw.infra_id || raw.codigo || raw.id,
+      nombre: raw.nombre,
+      atributo: raw.depende_de || raw.infraestructura || raw.atributo || 'TORRE',
+      activo: String(raw.activo || 'SI').toUpperCase() !== 'NO',
+    }
+  }
+  if (tab === 'Actividades') {
+    return {
+      ...raw,
+      id: raw.actividad_id || raw.id,
+      codigo: raw.actividad_id || raw.codigo || raw.id,
+      nombre: raw.nombre_actividad || raw.nombre,
+      municipio: raw.tipo_entidad || raw.municipio || 'GENERAL',
+      zona: raw.valor !== undefined ? `${raw.valor} pts` : (raw.zona || '0 pts'),
+      atributo: raw.valor !== undefined ? `${raw.valor} pts` : (raw.atributo || '0 pts'),
+      activo: String(raw.activo || 'SI').toUpperCase() !== 'NO',
+    }
+  }
+  if (tab === 'Tecnicos') {
+    const activoVal = typeof raw.activo === 'number'
+      ? raw.activo !== 0
+      : typeof raw.activo === 'boolean'
+        ? raw.activo
+        : String(raw.activo ?? 'SI').toUpperCase() !== 'NO' && String(raw.activo) !== '0'
+    return {
+      ...raw,
+      id: raw.tecnico_id || raw.id,
+      codigo: raw.tecnico_id || raw.codigo || raw.id,
+      nombre: raw.nombre,
+      municipio: raw.zona_cobertura || raw.municipio || raw.zona || '—',
+      zona: raw.zona_cobertura || raw.zona || raw.municipio || '—',
+      atributo: raw.atributo || [raw.cuadrilla, raw.especialidad].filter(Boolean).join(' · ') || raw.rol || 'TECNICO',
+      activo: activoVal,
+    }
+  }
+  if (tab === 'Usuarios') {
+    return {
+      ...raw,
+      id: raw.email || raw.id,
+      codigo: raw.rol || raw.codigo,
+      nombre: raw.nombre || raw.email,
+      municipio: raw.email,
+      zona: raw.rol,
+      atributo: raw.rol,
+      activo: String(raw.activo || 'SI').toUpperCase() !== 'NO',
+    }
+  }
+  return raw
+}
+
 const itemsFiltrados = computed(() => {
   const lista = catalogoMock.value[tabActiva.value] || []
   return lista.filter(item => {
@@ -447,11 +582,11 @@ const itemsFiltrados = computed(() => {
     if (busqueda.value) {
       const q = busqueda.value.toLowerCase()
       const match = (
-        (item.codigo && item.codigo.toLowerCase().includes(q)) ||
-        (item.nombre && item.nombre.toLowerCase().includes(q)) ||
-        (item.municipio && item.municipio.toLowerCase().includes(q)) ||
-        (item.zona && item.zona.toLowerCase().includes(q)) ||
-        (item.atributo && item.atributo.toLowerCase().includes(q))
+        (item.codigo && String(item.codigo).toLowerCase().includes(q)) ||
+        (item.nombre && String(item.nombre).toLowerCase().includes(q)) ||
+        (item.municipio && String(item.municipio).toLowerCase().includes(q)) ||
+        (item.zona && String(item.zona).toLowerCase().includes(q)) ||
+        (item.atributo && String(item.atributo).toLowerCase().includes(q))
       )
       if (!match) return false
     }
@@ -459,13 +594,87 @@ const itemsFiltrados = computed(() => {
   })
 })
 
-const limiteVisual = ref(100)
-const itemsVisibles = computed(() => itemsFiltrados.value.slice(0, limiteVisual.value))
+const esPaginadaActual = computed(() => Boolean(MAPA_ENTIDAD_PAGINADO[tabActiva.value]) && usandoPaginadoApi.value)
+
+const totalRegistros = computed(() =>
+  esPaginadaActual.value ? totalPaginadoApi.value : itemsFiltrados.value.length
+)
+
+const totalPaginas = computed(() =>
+  esPaginadaActual.value
+    ? Math.max(1, totalPaginasApi.value)
+    : Math.max(1, Math.ceil(itemsFiltrados.value.length / limitePagina.value))
+)
+
+const itemsVisibles = computed(() => {
+  if (esPaginadaActual.value) return itemsPaginadosApi.value
+  const start = (paginaActual.value - 1) * limitePagina.value
+  return itemsFiltrados.value.slice(start, start + limitePagina.value)
+})
+
+const rangoInicio = computed(() => {
+  if (totalRegistros.value === 0 || itemsVisibles.value.length === 0) return 0
+  return (paginaActual.value - 1) * limitePagina.value + 1
+})
+
+const rangoFin = computed(() => {
+  if (totalRegistros.value === 0 || itemsVisibles.value.length === 0) return 0
+  return Math.min(rangoInicio.value + itemsVisibles.value.length - 1, totalRegistros.value)
+})
 
 function cambiarTab(tabId: EntidadTab) {
+  if (searchDebounceTimer) {
+    clearTimeout(searchDebounceTimer)
+    searchDebounceTimer = null
+  }
   tabActiva.value = tabId
   busqueda.value = ''
-  limiteVisual.value = 100
+  paginaActual.value = 1
+  if (MAPA_ENTIDAD_PAGINADO[tabId]) {
+    cargarPaginaCatalogo(tabId)
+  } else if (tabId === 'Materiales') {
+    usandoPaginadoApi.value = false
+    cargarMaterialesYAuxiliares()
+  }
+}
+
+function onInputBusqueda() {
+  if (searchDebounceTimer) {
+    clearTimeout(searchDebounceTimer)
+    searchDebounceTimer = null
+  }
+  if (MAPA_ENTIDAD_PAGINADO[tabActiva.value]) {
+    searchDebounceTimer = setTimeout(() => {
+      paginaActual.value = 1
+      cargarPaginaCatalogo()
+    }, 250)
+  } else {
+    paginaActual.value = 1
+  }
+}
+
+function toggleSoloActivos() {
+  mostrarSoloActivos.value = !mostrarSoloActivos.value
+  paginaActual.value = 1
+  if (MAPA_ENTIDAD_PAGINADO[tabActiva.value]) {
+    cargarPaginaCatalogo()
+  }
+}
+
+function onCambioLimite() {
+  paginaActual.value = 1
+  if (MAPA_ENTIDAD_PAGINADO[tabActiva.value]) {
+    cargarPaginaCatalogo()
+  }
+}
+
+function irAPagina(nuevaPagina: number) {
+  const target = Math.max(1, Math.min(totalPaginas.value, nuevaPagina))
+  if (target === paginaActual.value) return
+  paginaActual.value = target
+  if (MAPA_ENTIDAD_PAGINADO[tabActiva.value]) {
+    cargarPaginaCatalogo()
+  }
 }
 
 function verDetalle(item: any) {
@@ -486,7 +695,7 @@ const nodosInfraCrud = computed(() =>
   }))
 )
 
-function onClienteGuardadoCrud(cli: any, accion: 'creado' | 'actualizado') {
+async function onClienteGuardadoCrud(cli: any, accion: 'creado' | 'actualizado') {
   const lista = catalogoMock.value.Clientes || []
   const idNorm = String(cli.id || cli.cliente_id || '')
   const idx = lista.findIndex((x: any) => String(x.id || x.cliente_id) === idNorm)
@@ -497,7 +706,10 @@ function onClienteGuardadoCrud(cli: any, accion: 'creado' | 'actualizado') {
   }
   if (accion === 'creado') {
     busqueda.value = ''
+    paginaActual.value = 1
   }
+  teleopsStore.invalidateAfterMutation('catalogos')
+  await cargarDatos()
 }
 
 const MAPA_ENTIDAD_API: Partial<Record<EntidadTab, 'clientes' | 'escuelas' | 'infraestructura' | 'actividades' | 'usuarios'>> = {
@@ -624,7 +836,11 @@ async function onGuardarEntidadModal(payload: Record<string, any>, id?: string) 
     if (entApi) {
       await api.guardarCatalogoEntidad(entApi, payload, id)
       teleopsStore.invalidateAfterMutation('catalogos')
+      if (!id) paginaActual.value = 1
       await cargarDatos()
+      if (tabActiva.value === 'Infraestructura') {
+        cargarAuxiliaresModales()
+      }
       window.dispatchEvent(new CustomEvent('teleops:toast', {
         detail: { mensaje: `${tabConfigActual.value.singular} ${id ? 'actualizado' : 'creado'} en BD.` }
       }))
@@ -650,87 +866,95 @@ async function onGuardarEntidadModal(payload: Record<string, any>, id?: string) 
   }
 }
 
-async function cargarDatos() {
-  const keys: EntidadTab[] = ['Clientes', 'Escuelas', 'Infraestructura', 'Actividades', 'Materiales', 'Tecnicos', 'Usuarios']
-  const cached = teleopsStore.getDomain<Record<string, any[]>>('catalogos')
-  if (cached) {
-    for (const k of keys) {
-      if (Array.isArray(cached[k]) && cached[k].length > 0) {
-        catalogoMock.value[k] = cached[k]
-      }
-    }
-    cargando.value = false
-  } else {
-    cargando.value = true
-  }
+async function cargarPaginaCatalogo(tab: EntidadTab = tabActiva.value) {
+  const entApi = MAPA_ENTIDAD_PAGINADO[tab]
+  if (!entApi) return
+  if (entApi === 'usuarios' && !authStore.can('admin')) return
+
+  const seq = ++reqSeq
+  cargando.value = true
   try {
-    const [resBase, rEsc, rInf, rAct, rUsr] = await Promise.allSettled([
-      api.getCatalogos(),
-      api.getCatalogoEntidad('escuelas', { limite: 2000 }),
-      api.getCatalogoEntidad('infraestructura', { limite: 1000 }),
-      api.getCatalogoEntidad('actividades', { limite: 500 }),
-      authStore.can('admin') ? api.getCatalogoEntidad('usuarios', { limite: 200 }) : Promise.resolve({ ok: false, items: [] }),
-    ])
-    if (resBase.status === 'fulfilled' && resBase.value?.ok && resBase.value.catalogos) {
-      for (const k of ['Clientes', 'Materiales', 'Tecnicos'] as EntidadTab[]) {
-        if (Array.isArray(resBase.value.catalogos[k]) && resBase.value.catalogos[k].length > 0) {
-          catalogoMock.value[k] = resBase.value.catalogos[k]
-        }
-      }
+    const res = await api.getCatalogoPaginado(entApi, {
+      page: paginaActual.value,
+      limit: limitePagina.value,
+      q: busqueda.value.trim() || undefined,
+      activo: mostrarSoloActivos.value ? 'SI' : undefined,
+    })
+    if (seq !== reqSeq || tabActiva.value !== tab) return
+    if (res?.ok && Array.isArray(res.items)) {
+      itemsPaginadosApi.value = res.items.map(raw => normalizarItemCatalogo(tab, raw))
+      totalPaginadoApi.value = Number(res.total ?? res.items.length)
+      totalPaginasApi.value = Math.max(1, Number(res.totalPages || 1))
+      paginaActual.value = Math.max(1, Number(res.page || paginaActual.value))
+      usandoPaginadoApi.value = true
+    } else {
+      usandoPaginadoApi.value = false
     }
-    if (rEsc.status === 'fulfilled' && rEsc.value?.ok) {
-      catalogoMock.value.Escuelas = rEsc.value.items.map((e: any) => ({
-        ...e,
-        id: e.escuela_id,
-        codigo: e.codigo_dane || e.escuela_id,
-        nombre: e.establecimiento || e.sede || e.escuela_id,
-        atributo: e.tecnologia || e.nodo || 'ESCUELA',
-        activo: String(e.activo || 'SI').toUpperCase() !== 'NO',
-      }))
-    }
-    if (rInf.status === 'fulfilled' && rInf.value?.ok) {
-      catalogoMock.value.Infraestructura = rInf.value.items.map((i: any) => ({
-        ...i,
-        id: i.infra_id,
-        codigo: i.infra_id,
-        nombre: i.nombre,
-        atributo: i.depende_de || i.infraestructura || 'TORRE',
-        activo: String(i.activo || 'SI').toUpperCase() !== 'NO',
-      }))
-    }
-    if (rAct.status === 'fulfilled' && rAct.value?.ok) {
-      catalogoMock.value.Actividades = rAct.value.items.map((a: any) => ({
-        ...a,
-        id: a.actividad_id,
-        codigo: a.actividad_id,
-        nombre: a.nombre_actividad,
-        municipio: a.tipo_entidad || 'GENERAL',
-        zona: `${a.valor ?? 0} pts`,
-        atributo: `${a.valor ?? 0} pts`,
-        activo: String(a.activo || 'SI').toUpperCase() !== 'NO',
-      }))
-    }
-    if (rUsr.status === 'fulfilled' && rUsr.value?.ok) {
-      catalogoMock.value.Usuarios = rUsr.value.items.map((u: any) => ({
-        ...u,
-        id: u.email,
-        codigo: u.rol,
-        nombre: u.nombre || u.email,
-        municipio: u.email,
-        zona: u.rol,
-        atributo: u.rol,
-        activo: String(u.activo || 'SI').toUpperCase() !== 'NO',
-      }))
-    }
-    teleopsStore.setDomain('catalogos', catalogoMock.value, false)
   } catch (err) {
-    console.warn('Usando catálogos locales de respaldo:', err)
+    if (seq !== reqSeq) return
+    console.warn(`Usando respaldo local para ${tab}:`, err)
+    usandoPaginadoApi.value = false
+  } finally {
+    if (seq === reqSeq) cargando.value = false
+  }
+}
+
+async function cargarMaterialesYAuxiliares() {
+  cargando.value = true
+  try {
+    const resBase = await api.getCatalogos()
+    if (resBase?.ok && resBase.catalogos) {
+      if (Array.isArray(resBase.catalogos.Materiales) && resBase.catalogos.Materiales.length > 0) {
+        catalogoMock.value.Materiales = resBase.catalogos.Materiales
+      }
+      if (Array.isArray(resBase.catalogos.Infraestructura) && resBase.catalogos.Infraestructura.length > 0) {
+        catalogoMock.value.Infraestructura = resBase.catalogos.Infraestructura
+      }
+      teleopsStore.setDomain('catalogos', catalogoMock.value, false)
+    }
+  } catch (err) {
+    console.warn('Usando materiales locales de respaldo:', err)
   } finally {
     cargando.value = false
   }
 }
 
+async function cargarAuxiliaresModales() {
+  try {
+    const [resInf, resBase] = await Promise.allSettled([
+      api.getCatalogoPaginado('infraestructura', { page: 1, limit: 200, activo: 'SI' }),
+      api.getCatalogos(),
+    ])
+    if (resInf.status === 'fulfilled' && resInf.value?.ok && Array.isArray(resInf.value.items)) {
+      catalogoMock.value.Infraestructura = resInf.value.items.map(raw => normalizarItemCatalogo('Infraestructura', raw))
+    }
+    if (resBase.status === 'fulfilled' && resBase.value?.ok && resBase.value.catalogos) {
+      if (Array.isArray(resBase.value.catalogos.Materiales) && resBase.value.catalogos.Materiales.length > 0) {
+        catalogoMock.value.Materiales = resBase.value.catalogos.Materiales
+      }
+    }
+  } catch {
+    // Mantiene respaldo local si falla
+  }
+}
+
+async function cargarDatos() {
+  if (MAPA_ENTIDAD_PAGINADO[tabActiva.value]) {
+    await cargarPaginaCatalogo(tabActiva.value)
+  } else if (tabActiva.value === 'Materiales') {
+    await cargarMaterialesYAuxiliares()
+  }
+}
+
 onMounted(() => {
   cargarDatos()
+  cargarAuxiliaresModales()
+})
+
+onBeforeUnmount(() => {
+  if (searchDebounceTimer) {
+    clearTimeout(searchDebounceTimer)
+    searchDebounceTimer = null
+  }
 })
 </script>

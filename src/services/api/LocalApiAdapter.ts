@@ -453,4 +453,108 @@ export class LocalApiAdapter implements ApiClient {
       }
     )
   }
+
+  // --- M5D: PAGINACIÓN SERVIDOR Y MANTENIMIENTO BD ---
+  private buildQuery(params: Record<string, string | number | undefined>): string {
+    const qs = new URLSearchParams()
+    for (const [k, v] of Object.entries(params)) {
+      if (v !== undefined && v !== '') qs.set(k, String(v))
+    }
+    const str = qs.toString()
+    return str ? `?${str}` : ''
+  }
+
+  async getTicketsPaginado(
+    params: { page?: number; limit?: number; q?: string; estado?: string; prioridad?: string; tipo?: string; zona?: string } = {}
+  ) {
+    return this.request<{
+      ok: boolean
+      items: any[]
+      total: number
+      page: number
+      limit: number
+      totalPages: number
+      resumen: {
+        total: number
+        activos: number
+        creadosProgramados: number
+        pendienteReprogEspera: number
+        auditarRevisor: number
+        cerrados: number
+        criticaAlta: number
+        porEstado?: Record<string, number>
+      }
+    }>(`/tickets/paginado${this.buildQuery(params)}`)
+  }
+
+  async getCatalogoPaginado(
+    entidad: 'clientes' | 'escuelas' | 'infraestructura' | 'actividades' | 'tecnicos' | 'usuarios',
+    params: { page?: number; limit?: number; q?: string; zona?: string; activo?: string } = {}
+  ) {
+    return this.request<{ ok: boolean; entidad: string; items: any[]; total: number; page: number; limit: number; totalPages: number }>(
+      `/catalogos/${encodeURIComponent(entidad)}/paginado${this.buildQuery(params)}`
+    )
+  }
+
+  async getSaludBD() {
+    return this.request<{
+      ok: boolean
+      fecha: string
+      dbPath: string
+      dbBytes: number
+      walBytes: number
+      shmBytes: number
+      totalDbBytes: number
+      quickCheck: string
+      uploadsCount: number
+      uploadsBytes: number
+      tablas: Array<{ tabla: string; filas: number; historica: boolean }>
+      elegiblesArchivado: { tickets: number; asignaciones: number; cambios: number; notificacionesPurgar: number }
+    }>('/admin/salud-bd')
+  }
+
+  async ejecutarCierre7PM(dryRun = false) {
+    return this.request<{
+      ok: boolean
+      dryRun: boolean
+      hoyBogota: string
+      elegibles: number
+      procesados: number
+      tickets: Array<{ ticket_id: string; fecha_programada: string; cliente_nombre?: string; tecnico_nombre?: string }>
+    }>('/admin/cierre-7pm', {
+      method: 'POST',
+      body: JSON.stringify({ dryRun: Boolean(dryRun) }),
+    })
+  }
+
+  async ejecutarArchivado(params: { dryRun?: boolean; diasLimite?: number; diasNotif?: number } = {}) {
+    return this.request<{
+      ok: boolean
+      dryRun: boolean
+      diasLimite: number
+      diasNotif: number
+      tickets: number
+      asignaciones: number
+      cambios: number
+      cambiosFlota: number
+      notificacionesPurgadas: number
+    }>('/admin/archivar', {
+      method: 'POST',
+      body: JSON.stringify({
+        dryRun: Boolean(params.dryRun),
+        ...(params.diasLimite !== undefined ? { diasLimite: params.diasLimite } : {}),
+        ...(params.diasNotif !== undefined ? { diasNotif: params.diasNotif } : {}),
+      }),
+    })
+  }
+
+  async compactarBD() {
+    return this.request<{ ok: boolean; bytesAntes: number; bytesDespues: number; bytesLiberados: number; duracionMs: number }>(
+      '/admin/compactar-bd',
+      {
+        method: 'POST',
+        body: JSON.stringify({}),
+      }
+    )
+  }
 }

@@ -25,12 +25,16 @@ import {
 } from './workflow'
 import { operacionRouter, obtenerVehiculosEnriquecidos } from './operacion'
 import { evidenciasRouter } from './evidencias'
+import { mantenimientoRouter, iniciarSchedulerCierre7PM } from './mantenimiento'
+import { paginacionRouter } from './paginacion'
 
 export const app = express()
 const PORT = Number(process.env.PORT || 3001)
 
 app.use(cors())
 app.use(express.json({ limit: '15mb' }))
+app.use(mantenimientoRouter)
+app.use(paginacionRouter)
 app.use(operacionRouter)
 app.use(evidenciasRouter)
 
@@ -2266,6 +2270,7 @@ app.get('/api/bonificaciones', async (req, res) => {
 
 export async function startServer(port = PORT) {
   await seedDb()
+  iniciarSchedulerCierre7PM()
   return new Promise<ReturnType<typeof app.listen>>((resolve) => {
     const srv = app.listen(port, () => {
       console.log(`🚀 Servidor Local API listo en http://localhost:${(srv.address() as any)?.port || port}`)

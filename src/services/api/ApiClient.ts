@@ -92,4 +92,12 @@ export interface ApiClient {
   getTicketDetalle(ticketId: string): Promise<{ ok: boolean; ticket: any; asignaciones: any[]; cambios: any[] }>
   getBitacoraDespacho(filtros?: { limite?: number; evento?: string; desde?: string; hasta?: string }): Promise<{ ok: boolean; total: number; eventos: any[] }>
   subirEvidenciaTicket(ticketId: string, payload: { nombre: string; mime: string; base64: string }): Promise<{ ok: boolean; url: string; bytes: number; mime: string; evidencias_url?: string }>
+
+  // M5D: Paginación servidor y Mantenimiento BD
+  getTicketsPaginado(params?: { page?: number; limit?: number; q?: string; estado?: string; prioridad?: string; tipo?: string; zona?: string }): Promise<{ ok: boolean; items: any[]; total: number; page: number; limit: number; totalPages: number; resumen: { total: number; activos: number; creadosProgramados: number; pendienteReprogEspera: number; auditarRevisor: number; cerrados: number; criticaAlta: number; porEstado?: Record<string, number> } }>
+  getCatalogoPaginado(entidad: 'clientes' | 'escuelas' | 'infraestructura' | 'actividades' | 'tecnicos' | 'usuarios', params?: { page?: number; limit?: number; q?: string; zona?: string; activo?: string }): Promise<{ ok: boolean; entidad: string; items: any[]; total: number; page: number; limit: number; totalPages: number }>
+  getSaludBD(): Promise<{ ok: boolean; fecha: string; dbPath: string; dbBytes: number; walBytes: number; shmBytes: number; totalDbBytes: number; quickCheck: string; uploadsCount: number; uploadsBytes: number; tablas: Array<{ tabla: string; filas: number; historica: boolean }>; elegiblesArchivado: { tickets: number; asignaciones: number; cambios: number; notificacionesPurgar: number } }>
+  ejecutarCierre7PM(dryRun?: boolean): Promise<{ ok: boolean; dryRun: boolean; hoyBogota: string; elegibles: number; procesados: number; tickets: Array<{ ticket_id: string; fecha_programada: string; cliente_nombre?: string; tecnico_nombre?: string }> }>
+  ejecutarArchivado(params?: { dryRun?: boolean; diasLimite?: number; diasNotif?: number }): Promise<{ ok: boolean; dryRun: boolean; diasLimite: number; diasNotif: number; tickets: number; asignaciones: number; cambios: number; cambiosFlota: number; notificacionesPurgadas: number }>
+  compactarBD(): Promise<{ ok: boolean; bytesAntes: number; bytesDespues: number; bytesLiberados: number; duracionMs: number }>
 }
