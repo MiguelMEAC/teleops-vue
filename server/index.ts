@@ -148,12 +148,62 @@ async function buscarTicketDb(idOrNum: string): Promise<Record<string, any> | nu
   return (r.rows[0] as Record<string, any>) || null
 }
 
+const SQL_TIPO_SERVICIO_EXPR_LISTA = `CASE
+  WHEN UPPER(TRIM(COALESCE(tipo_entidad, ''))) = 'INTERNO'
+    OR UPPER(TRIM(COALESCE(tipo_ticket, ''))) = 'INTERNO'
+    OR UPPER(TRIM(COALESCE(tipo_servicio, ''))) = 'INTERNO'
+    OR (
+      TRIM(COALESCE(tipo_entidad, '')) = ''
+      AND TRIM(COALESCE(tipo_ticket, '')) = ''
+      AND TRIM(COALESCE(tipo_servicio, '')) = ''
+      AND UPPER(TRIM(COALESCE(ticket_id, ''))) LIKE 'INT-%'
+    )
+    THEN 'INTERNO'
+  WHEN UPPER(TRIM(COALESCE(tipo_entidad, ''))) = 'ESCUELA'
+    OR UPPER(TRIM(COALESCE(tipo_ticket, ''))) = 'ESCUELA'
+    OR UPPER(TRIM(COALESCE(tipo_servicio, ''))) = 'ESCUELA'
+    OR UPPER(TRIM(COALESCE(cliente_id, ''))) LIKE 'ESC-%'
+    OR UPPER(TRIM(COALESCE(entidad_id, ''))) LIKE 'ESC-%'
+    OR UPPER(COALESCE(actividad, '')) LIKE '%ESCUELA%'
+    OR UPPER(COALESCE(actividad_nombre, '')) LIKE '%ESCUELA%'
+    OR UPPER(TRIM(COALESCE(cliente_nombre, ''))) LIKE 'ESCUELA%'
+    OR UPPER(TRIM(COALESCE(cliente_nombre, ''))) LIKE 'COLEGIO%'
+    OR UPPER(TRIM(COALESCE(cliente_nombre, ''))) LIKE 'INSTITUCION EDUCATIVA%'
+    OR UPPER(TRIM(COALESCE(cliente_nombre, ''))) LIKE 'INSTITUCIÓN EDUCATIVA%'
+    OR UPPER(TRIM(COALESCE(entidad_nombre, ''))) LIKE 'ESCUELA%'
+    OR UPPER(TRIM(COALESCE(entidad_nombre, ''))) LIKE 'COLEGIO%'
+    OR UPPER(TRIM(COALESCE(entidad_nombre, ''))) LIKE 'INSTITUCION EDUCATIVA%'
+    OR UPPER(TRIM(COALESCE(entidad_nombre, ''))) LIKE 'INSTITUCIÓN EDUCATIVA%'
+    OR EXISTS (
+      SELECT 1 FROM escuelas e
+      WHERE (
+        TRIM(COALESCE(NULLIF(entidad_id, ''), cliente_id, '')) != ''
+        AND UPPER(TRIM(e.escuela_id)) = UPPER(TRIM(COALESCE(NULLIF(entidad_id, ''), cliente_id, '')))
+      )
+      OR (
+        TRIM(COALESCE(NULLIF(entidad_nombre, ''), cliente_nombre, '')) != ''
+        AND (
+          UPPER(TRIM(COALESCE(e.sede, ''))) = UPPER(TRIM(COALESCE(NULLIF(entidad_nombre, ''), cliente_nombre, '')))
+          OR UPPER(TRIM(COALESCE(e.establecimiento, ''))) = UPPER(TRIM(COALESCE(NULLIF(entidad_nombre, ''), cliente_nombre, '')))
+        )
+      )
+    )
+    THEN 'ESCUELA'
+  WHEN UPPER(TRIM(COALESCE(tipo_entidad, ''))) IN ('INFRAESTRUCTURA', 'INFRA')
+    OR UPPER(TRIM(COALESCE(tipo_ticket, ''))) IN ('INFRAESTRUCTURA', 'INFRA')
+    OR UPPER(TRIM(COALESCE(tipo_servicio, ''))) IN ('INFRAESTRUCTURA', 'INFRA')
+    OR UPPER(TRIM(COALESCE(cliente_id, ''))) LIKE 'INF%'
+    OR UPPER(TRIM(COALESCE(entidad_id, ''))) LIKE 'INF%'
+    THEN 'INFRAESTRUCTURA'
+  ELSE 'CLIENTE'
+END`
+
 // 1. Tickets (con aislamiento RBAC para TECNICO y BODEGA)
 app.get('/api/tickets', requireAuth, async (req: AuthenticatedRequest, res) => {
   try {
     const user = req.user!
     const result = await db.execute(`
-      SELECT * FROM tickets 
+      SELECT *, (${SQL_TIPO_SERVICIO_EXPR_LISTA}) AS tipo_servicio_norm FROM tickets 
       ORDER BY 
         CASE 
           WHEN ticket_id NOT IN ('TK-INT-0010', 'TK-OR-0009', 'TK-OR-0006', 'TK-OR-0001', 'TK-OR-0002')
@@ -187,25 +237,48 @@ app.get('/api/tickets', requireAuth, async (req: AuthenticatedRequest, res) => {
     }
 
     const mapped = rows.map((r: any) => {
-      let coords = null
-      try { coords = r.coordenadas ? JSON.parse(r.coordenadas) : null } catch (_) {}
+      const { tipo_servicio_norm, ...rest } = r
+      let coords: { lat: number; lng: number } | null = null
+      if (rest.coordenadas) {
+        if (typeof rest.coordenadas === 'object' && rest.coordenadas.lat != null && rest.coordenadas.lng != null) {
+          coords = { lat: Number(rest.coordenadas.lat), lng: Number(rest.coordenadas.lng) }
+        } else {
+          const coordStr = String(rest.coordenadas).trim()
+          try {
+            const parsed = JSON.parse(coordStr)
+            if (parsed && parsed.lat != null && parsed.lng != null) {
+              coords = { lat: Number(parsed.lat), lng: Number(parsed.lng) }
+            }
+          } catch (_) {
+            const m = coordStr.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/)
+            if (m) coords = { lat: Number(m[1]), lng: Number(m[2]) }
+          }
+        }
+      }
       let ev: string[] = []
       try {
-        if (r.evidencias_urls && String(r.evidencias_urls).startsWith('[')) {
-          ev = JSON.parse(r.evidencias_urls)
-        } else if (r.motivo_falla && String(r.motivo_falla).startsWith('[')) {
-          ev = JSON.parse(r.motivo_falla)
+        if (rest.evidencias_urls && String(rest.evidencias_urls).startsWith('[')) {
+          ev = JSON.parse(rest.evidencias_urls)
+        } else if (rest.motivo_falla && String(rest.motivo_falla).startsWith('[')) {
+          ev = JSON.parse(rest.motivo_falla)
         }
       } catch (_) {}
 
-      let slaDias = r.sla_dias || 0
-      if (r.numero_ticket === 'INT-0010' || r.numero_ticket === 'OR-0009') slaDias = 29
-      if (r.numero_ticket === 'OR-0006') slaDias = 30
-      if (r.numero_ticket === 'OR-0001') slaDias = 33
-      if (r.numero_ticket === 'OR-0002') slaDias = 44
+      let slaDias = rest.sla_dias || 0
+      if (rest.numero_ticket === 'INT-0010' || rest.numero_ticket === 'OR-0009') slaDias = 29
+      if (rest.numero_ticket === 'OR-0006') slaDias = 30
+      if (rest.numero_ticket === 'OR-0001') slaDias = 33
+      if (rest.numero_ticket === 'OR-0002') slaDias = 44
 
-      const dto = {
-        ...r,
+      const tipoRaw = String(tipo_servicio_norm || rest.tipo_servicio || 'CLIENTE').trim().toUpperCase()
+      const tipoServicio = tipoRaw === 'INFRA' ? 'INFRAESTRUCTURA' : tipoRaw
+
+      const dto: Record<string, any> = {
+        ...rest,
+        tipo_servicio: tipoServicio,
+        motivo_falla: rest.motivo_falla ?? rest.descripcion ?? '',
+        materiales: rest.materiales ?? '[]',
+        actividad_id: rest.actividad_id ?? '',
         coordenadas: coords,
         evidencias_urls: ev,
         sla_dias: slaDias

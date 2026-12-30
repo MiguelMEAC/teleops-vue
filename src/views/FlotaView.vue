@@ -115,8 +115,18 @@
         <div class="flex items-start justify-between mb-1">
           <div>
             <span class="font-data-mono uppercase tracking-wider text-[#76767e] font-medium text-[10px] sm:text-[11px] block">Parque Automotor</span>
-            <div class="flex items-baseline gap-1 sm:gap-1.5 mt-0.5">
+            <div class="flex items-center gap-2 mt-0.5">
               <span class="font-data-mono text-[18px] sm:text-[22px] font-bold text-[#111c2c]">{{ vehiculos.length }}</span>
+              <button
+                v-if="cantAbiertas > 0"
+                type="button"
+                @click="filtroTipo = filtroTipo === 'ABIERTAS' ? 'TODOS' : 'ABIERTAS'"
+                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-data-mono font-bold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 cursor-pointer transition-colors"
+                title="Filtrar vehículos con jornada abierta"
+              >
+                <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                <span>{{ cantAbiertas }} {{ cantAbiertas === 1 ? 'abierta' : 'abiertas' }}</span>
+              </button>
             </div>
           </div>
           <div class="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-[#f0f3ff] flex items-center justify-center text-[#0B132B] border border-slate-200/60 flex-shrink-0">
@@ -124,8 +134,8 @@
           </div>
         </div>
         <div class="text-[9px] sm:text-[10px] font-data-mono text-[#76767e] pt-1 border-t border-slate-100 flex justify-between items-center gap-1">
-          <span class="truncate">Activos</span>
-          <span class="text-slate-700 bg-slate-100 px-1 py-0.5 rounded border border-slate-200 font-semibold whitespace-nowrap shrink-0">Motos/Autos</span>
+          <span class="truncate">{{ cantMotos }} Motos &bull; {{ cantCamionetas }} Camionetas</span>
+          <span class="text-slate-700 bg-slate-100 px-1 py-0.5 rounded border border-slate-200 font-semibold whitespace-nowrap shrink-0">Activos</span>
         </div>
       </div>
     </section>
@@ -146,37 +156,51 @@
         <button 
           type="button" 
           @click="filtroTipo = 'TODOS'"
-          class="inline-flex items-center gap-1 px-3 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0"
+          class="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0"
           :class="filtroTipo === 'TODOS' ? 'bg-slate-800 text-white shadow-2xs' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200/80'"
         >
           <span>Todos</span>
+          <span class="text-[10px] font-data-mono opacity-80">{{ vehiculos.length }}</span>
         </button>
         <button 
           type="button" 
           @click="filtroTipo = 'MOTO'"
-          class="inline-flex items-center gap-1 px-3 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0"
+          class="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0"
           :class="filtroTipo === 'MOTO' ? 'bg-slate-800 text-white shadow-2xs' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200/80'"
         >
           <span class="material-symbols-outlined text-[14px]">two_wheeler</span>
           <span>Motos</span>
+          <span class="text-[10px] font-data-mono opacity-80">{{ cantMotos }}</span>
         </button>
         <button 
           type="button" 
           @click="filtroTipo = 'CAMIONETA'"
-          class="inline-flex items-center gap-1 px-3 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0"
+          class="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0"
           :class="filtroTipo === 'CAMIONETA' ? 'bg-slate-800 text-white shadow-2xs' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200/80'"
         >
           <span class="material-symbols-outlined text-[14px]">local_shipping</span>
           <span>Camionetas</span>
+          <span class="text-[10px] font-data-mono opacity-80">{{ cantCamionetas }}</span>
+        </button>
+        <button 
+          type="button" 
+          @click="filtroTipo = 'ABIERTAS'"
+          class="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0"
+          :class="filtroTipo === 'ABIERTAS' ? 'bg-amber-600 text-white border border-amber-600 shadow-2xs' : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200'"
+        >
+          <span class="w-1.5 h-1.5 rounded-full" :class="filtroTipo === 'ABIERTAS' ? 'bg-white' : 'bg-amber-500'"></span>
+          <span>Jornadas Abiertas</span>
+          <span class="text-[10px] font-data-mono font-bold">{{ cantAbiertas }}</span>
         </button>
         <button 
           type="button" 
           @click="filtroTipo = 'SIN_ASIGNAR'"
-          class="inline-flex items-center gap-1 px-3 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0"
+          class="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0"
           :class="filtroTipo === 'SIN_ASIGNAR' ? 'bg-slate-800 text-white shadow-2xs' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200/80'"
         >
           <span class="material-symbols-outlined text-[14px]">inventory_2</span>
           <span>En Reserva</span>
+          <span class="text-[10px] font-data-mono opacity-80">{{ cantReserva }}</span>
         </button>
       </div>
     </div>
@@ -698,124 +722,492 @@
         </div>
       </div>
 
-      <!-- MODAL 6: REPORTE GLOBAL Y GRÁFICOS (STITCH EXECUTIVE ANALYTICS) -->
+      <!-- MODAL 6: REPORTE GLOBAL Y GRÁFICOS (STITCH EXECUTIVE ANALYTICS 1:1) -->
       <div v-if="modalActivo === 'reporte'" @click.self="modalActivo = null" class="fixed inset-0 z-[9500] flex items-center justify-center p-2.5 sm:p-5 bg-slate-900/60 backdrop-blur-sm">
-        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-4xl flex flex-col overflow-hidden" style="height: 88vh; max-height: calc(100vh - 36px);">
-          <!-- Header Stitch Oscuro -->
-          <div class="bg-slate-900 text-white px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-3 shrink-0">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-4xl flex flex-col overflow-hidden" style="height: 90vh; max-height: calc(100vh - 36px);">
+          <div class="h-1 bg-gradient-to-r from-[#0B132B] via-[#FF5E14] to-amber-500 shrink-0"></div>
+          <!-- Header TeleOps Boutique -->
+          <div class="bg-white px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2.5 shrink-0">
             <div class="flex items-center gap-2.5 min-w-0">
-              <div class="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center text-[#FF5E14] border border-white/10 shrink-0">
-                <span class="material-symbols-outlined text-[20px]">insights</span>
+              <div class="w-9 h-9 rounded-xl bg-[#0B132B] text-white flex items-center justify-center shadow-2xs shrink-0 relative">
+                <span class="material-symbols-outlined text-[18px]">insights</span>
+                <span class="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#FF5E14] border-2 border-white"></span>
               </div>
               <div class="min-w-0">
-                <div class="flex items-center gap-2 flex-wrap">
-                  <h3 class="text-sm font-bold text-white tracking-tight font-['Space_Grotesk',sans-serif] truncate">Centro de Analítica &amp; Reportes de Flota</h3>
-                  <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">TeleOps Live</span>
-                </div>
-                <p class="text-[11px] text-slate-400 font-data-mono truncate mt-0.5">Período: {{ filtroRep.desde }} al {{ filtroRep.hasta }}</p>
+                <h3 class="text-sm font-bold text-slate-900 tracking-tight truncate leading-tight">Centro de Analítica &amp; Reportes de Flota</h3>
+                <p class="text-[11px] text-slate-500 font-data-mono truncate mt-0.5">
+                  Período: {{ filtroRep.desde }} al {{ filtroRep.hasta }} | {{ rankingReporteFiltrado.length }} vehículos analizados
+                </p>
               </div>
             </div>
             <div class="flex items-center gap-2 shrink-0">
-              <button type="button" @click="exportarCsvReporte" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 active:scale-95 rounded-lg shadow-sm transition-all cursor-pointer">
+              <button type="button" @click="exportarCsvReporte" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 active:scale-95 rounded-lg shadow-2xs transition-all cursor-pointer" title="Descargar datos en formato CSV para Excel">
                 <span class="material-symbols-outlined text-[15px]">download</span>
                 <span class="max-sm:hidden inline">Exportar CSV</span>
+                <span class="sm:hidden">CSV</span>
               </button>
-              <button type="button" @click="modalActivo = null" class="w-8 h-8 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer text-lg font-bold">&times;</button>
-            </div>
-          </div>
-
-          <!-- Barra de Filtros y Presets -->
-          <div class="px-4 py-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2.5 shrink-0 text-xs">
-            <div class="flex items-center gap-2 flex-wrap">
-              <div class="flex items-center gap-1 bg-white px-2 py-1 rounded-lg border border-slate-200 shadow-2xs">
-                <label class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Desde</label>
-                <input type="date" v-model="filtroRep.desde" class="text-xs bg-transparent border-0 focus:outline-none text-slate-800 font-data-mono" />
-              </div>
-              <div class="flex items-center gap-1 bg-white px-2 py-1 rounded-lg border border-slate-200 shadow-2xs">
-                <label class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Hasta</label>
-                <input type="date" v-model="filtroRep.hasta" class="text-xs bg-transparent border-0 focus:outline-none text-slate-800 font-data-mono" />
-              </div>
-              <button type="button" @click="cargarReporteGlobal" class="inline-flex items-center gap-1 px-3 py-1 font-bold text-white bg-slate-800 hover:bg-slate-900 active:scale-95 rounded-lg cursor-pointer shadow-2xs">
-                <span class="material-symbols-outlined text-[14px]">filter_alt</span>
-                <span>Filtrar</span>
+              <button type="button" @click="modalActivo = null" class="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer shrink-0" title="Cerrar modal (Esc)">
+                <span class="material-symbols-outlined text-[18px]">close</span>
               </button>
-            </div>
-            <div class="flex items-center gap-1 bg-white p-0.5 rounded-lg border border-slate-200 shadow-2xs">
-              <button type="button" @click="aplicarPresetReporte('hoy')" class="px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-100 rounded-md cursor-pointer">Hoy</button>
-              <button type="button" @click="aplicarPresetReporte('mes_actual')" class="px-2 py-1 text-[11px] font-bold text-blue-700 bg-blue-50 rounded-md cursor-pointer">Este Mes</button>
-              <button type="button" @click="aplicarPresetReporte('mes_anterior')" class="px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-100 rounded-md cursor-pointer">Mes Anterior</button>
             </div>
           </div>
 
           <!-- Contenido Scrollable -->
-          <div class="p-4 overflow-y-auto space-y-4 flex-1 bg-slate-50/50">
-            <!-- 4 KPIs Ejecutivos -->
-            <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-              <div class="p-3 bg-white rounded-xl border border-slate-200 shadow-xs">
-                <div class="flex items-center justify-between text-[#76767e] text-[11px] font-semibold mb-1">
-                  <span class="uppercase tracking-wider font-data-mono">Recorrido Flota</span>
-                  <span class="material-symbols-outlined text-[16px] text-sky-700">route</span>
+          <div class="p-3 sm:p-4 overflow-y-auto space-y-3.5 flex-1 min-h-0 bg-slate-50/60">
+            <!-- Barra de Filtros Cruzados: Fechas, Zona y Tipo -->
+            <div class="bg-white rounded-xl border border-slate-200 p-2.5 sm:p-3 space-y-2 shadow-2xs text-xs">
+              <div class="grid grid-cols-2 sm:flex sm:items-center gap-2">
+                <div class="min-w-0 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200 flex items-center gap-1.5">
+                  <label class="text-[10px] font-bold text-slate-500 uppercase tracking-wider shrink-0">Desde</label>
+                  <input type="date" v-model="filtroRep.desde" class="w-full min-w-0 text-xs bg-transparent border-0 focus:outline-none text-slate-800 font-data-mono" />
                 </div>
-                <div class="text-[20px] font-bold text-slate-900 font-data-mono">{{ Number(reporteData.resumen?.totalKm || 0).toLocaleString('es-CO') }} Km</div>
-                <div class="text-[10.5px] text-slate-500 font-data-mono pt-1 mt-1 border-t border-slate-100 flex justify-between">
-                  <span>Motos: {{ reporteData.resumen?.kmMotos || 0 }}</span>
-                  <span>Autos: {{ reporteData.resumen?.kmCamionetas || 0 }}</span>
+                <div class="min-w-0 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200 flex items-center gap-1.5">
+                  <label class="text-[10px] font-bold text-slate-500 uppercase tracking-wider shrink-0">Hasta</label>
+                  <input type="date" v-model="filtroRep.hasta" class="w-full min-w-0 text-xs bg-transparent border-0 focus:outline-none text-slate-800 font-data-mono" />
                 </div>
+                <button type="button" @click="cargarReporteGlobal" class="col-span-2 sm:w-auto w-full inline-flex items-center justify-center gap-1 px-3 py-2 sm:py-1.5 font-bold text-white bg-slate-800 hover:bg-slate-900 active:scale-95 rounded-lg cursor-pointer transition-all shadow-2xs shrink-0">
+                  <span class="material-symbols-outlined text-[15px]">filter_alt</span>
+                  <span>Aplicar Fechas</span>
+                </button>
               </div>
-              <div class="p-3 bg-white rounded-xl border border-slate-200 shadow-xs">
-                <div class="flex items-center justify-between text-[#76767e] text-[11px] font-semibold mb-1">
-                  <span class="uppercase tracking-wider font-data-mono">Gasto Gasolina</span>
-                  <span class="material-symbols-outlined text-[16px] text-amber-600">local_gas_station</span>
+
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <div class="grid grid-cols-3 gap-1 bg-slate-50 p-1 rounded-lg border border-slate-200">
+                  <button
+                    type="button"
+                    @click="aplicarPresetReporte('hoy')"
+                    class="py-1.5 px-1 text-[11px] rounded-md transition-colors cursor-pointer text-center"
+                    :class="presetRepActivo === 'hoy' ? 'font-bold text-blue-700 bg-blue-50' : 'font-medium text-slate-600 hover:text-slate-900 hover:bg-white'"
+                  >Hoy</button>
+                  <button
+                    type="button"
+                    @click="aplicarPresetReporte('mes_actual')"
+                    class="py-1.5 px-1 text-[11px] rounded-md transition-colors cursor-pointer text-center"
+                    :class="presetRepActivo === 'mes_actual' ? 'font-bold text-blue-700 bg-blue-50' : 'font-medium text-slate-600 hover:text-slate-900 hover:bg-white'"
+                  >Este Mes</button>
+                  <button
+                    type="button"
+                    @click="aplicarPresetReporte('mes_anterior')"
+                    class="py-1.5 px-1 text-[11px] rounded-md transition-colors cursor-pointer text-center"
+                    :class="presetRepActivo === 'mes_anterior' ? 'font-bold text-blue-700 bg-blue-50' : 'font-medium text-slate-600 hover:text-slate-900 hover:bg-white'"
+                  >Mes Ant.</button>
                 </div>
-                <div class="text-[20px] font-bold text-slate-900 font-data-mono">$ {{ Number(reporteData.resumen?.totalGasto || 0).toLocaleString('es-CO') }}</div>
-                <div class="text-[10.5px] text-slate-500 font-data-mono pt-1 mt-1 border-t border-slate-100 flex justify-between">
-                  <span>{{ reporteData.resumen?.totalGalones || 0 }} galones</span>
-                  <span class="text-amber-700 font-semibold">Registrado</span>
+
+                <select v-model="filtroRepZona" class="w-full px-2.5 py-2 sm:py-1.5 text-xs font-medium bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:ring-1 focus:ring-[#FF5E14] cursor-pointer">
+                  <option value="">Todas las zonas</option>
+                  <option v-for="z in zonasReporte" :key="z" :value="z">{{ z }}</option>
+                </select>
+
+                <div class="grid grid-cols-3 gap-1 bg-slate-50 p-1 rounded-lg border border-slate-200">
+                  <button
+                    type="button"
+                    @click="filtroRepTipo = 'TODOS'"
+                    class="py-1.5 px-1 text-[11px] rounded-md cursor-pointer transition-colors text-center"
+                    :class="filtroRepTipo === 'TODOS' ? 'font-bold bg-slate-800 text-white' : 'font-medium text-slate-600 hover:bg-white'"
+                  >Todos ({{ conteoRepTipo.todos }})</button>
+                  <button
+                    type="button"
+                    @click="filtroRepTipo = 'MOTO'"
+                    class="py-1.5 px-1 text-[11px] rounded-md cursor-pointer transition-colors text-center"
+                    :class="filtroRepTipo === 'MOTO' ? 'font-bold bg-slate-800 text-white' : 'font-medium text-slate-600 hover:bg-white'"
+                  >Motos ({{ conteoRepTipo.motos }})</button>
+                  <button
+                    type="button"
+                    @click="filtroRepTipo = 'CAMIONETA'"
+                    class="py-1.5 px-1 text-[11px] rounded-md cursor-pointer transition-colors text-center"
+                    :class="filtroRepTipo === 'CAMIONETA' ? 'font-bold bg-slate-800 text-white' : 'font-medium text-slate-600 hover:bg-white'"
+                  >Autos ({{ conteoRepTipo.autos }})</button>
                 </div>
-              </div>
-              <div class="p-3 bg-white rounded-xl border border-slate-200 shadow-xs">
-                <div class="flex items-center justify-between text-[#76767e] text-[11px] font-semibold mb-1">
-                  <span class="uppercase tracking-wider font-data-mono">Rendimiento</span>
-                  <span class="material-symbols-outlined text-[16px] text-emerald-600">speed</span>
-                </div>
-                <div class="text-[20px] font-bold text-emerald-700 font-data-mono">{{ reporteData.resumen?.rendimientoPromedio || 0 }} Km/Gal</div>
-                <div class="text-[10.5px] text-slate-500 font-data-mono pt-1 mt-1 border-t border-slate-100">Promedio ponderado</div>
-              </div>
-              <div class="p-3 bg-white rounded-xl border border-slate-200 shadow-xs">
-                <div class="flex items-center justify-between text-[#76767e] text-[11px] font-semibold mb-1">
-                  <span class="uppercase tracking-wider font-data-mono">Costo / Km</span>
-                  <span class="material-symbols-outlined text-[16px] text-[#FF5E14]">payments</span>
-                </div>
-                <div class="text-[20px] font-bold text-slate-900 font-data-mono">$ {{ Number(reporteData.resumen?.costoPromedioKm || 0).toLocaleString('es-CO') }}</div>
-                <div class="text-[10.5px] text-slate-500 font-data-mono pt-1 mt-1 border-t border-slate-100">COP por kilómetro</div>
               </div>
             </div>
 
-            <!-- Gráfico de Barras Comparativo por Vehículo -->
-            <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-xs space-y-3">
-              <h4 class="text-xs font-bold uppercase tracking-wider text-slate-700 font-data-mono flex items-center gap-1.5">
-                <span class="material-symbols-outlined text-[16px] text-[#FF5E14]">leaderboard</span>
-                <span>Comparativo de Inversión y Recorrido por Vehículo</span>
-              </h4>
-              <div class="space-y-2.5">
-                <div v-for="item in reporteData.porVehiculo" :key="item.vehiculo_id" class="space-y-1">
-                  <div class="flex items-center justify-between text-xs font-data-mono">
-                    <span class="font-bold text-slate-800">{{ item.placa }} <span class="font-sans font-normal text-slate-500">({{ item.nombre_identificador }})</span></span>
-                    <span class="text-slate-700">
-                      <strong class="text-blue-700">{{ Number(item.km).toLocaleString('es-CO') }} Km</strong> &bull;
-                      <strong class="text-amber-800">$ {{ Number(item.gasto).toLocaleString('es-CO') }}</strong> &bull;
-                      <span class="text-emerald-700">{{ item.rendimiento > 0 ? `${item.rendimiento} Km/Gal` : '—' }}</span>
-                    </span>
+            <!-- 1. 4 BENTO STATS EJECUTIVOS -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+              <div class="p-3 bg-white rounded-xl border border-slate-200 shadow-xs flex flex-col justify-between">
+                <div class="flex items-center justify-between text-[#76767e] text-[10.5px] font-semibold mb-1">
+                  <span class="uppercase tracking-wider font-data-mono">Recorrido Flota</span>
+                  <span class="material-symbols-outlined text-[16px] text-blue-600">route</span>
+                </div>
+                <div class="text-[20px] font-bold text-slate-900 font-data-mono [font-variant-numeric:tabular-nums]">{{ repStats.totalKm.toLocaleString('es-CO') }} Km</div>
+                <div class="text-[10px] text-slate-500 font-data-mono pt-1 mt-1 border-t border-slate-100 flex justify-between gap-1">
+                  <span>Motos: {{ repStats.kmMotos.toLocaleString('es-CO') }} Km</span>
+                  <span>Autos: {{ repStats.kmCamionetas.toLocaleString('es-CO') }} Km</span>
+                </div>
+              </div>
+
+              <div class="p-3 bg-white rounded-xl border border-slate-200 shadow-xs flex flex-col justify-between">
+                <div class="flex items-center justify-between text-[#76767e] text-[10.5px] font-semibold mb-1">
+                  <span class="uppercase tracking-wider font-data-mono">Gasto Gasolina</span>
+                  <span class="material-symbols-outlined text-[16px] text-amber-600">local_gas_station</span>
+                </div>
+                <div class="text-[20px] font-bold text-slate-900 font-data-mono [font-variant-numeric:tabular-nums]">$ {{ repStats.totalGasto.toLocaleString('es-CO') }}</div>
+                <div class="text-[10px] text-slate-500 font-data-mono pt-1 mt-1 border-t border-slate-100 flex justify-between gap-1">
+                  <span>{{ repStats.totalGalones }} Galones</span>
+                  <span class="font-semibold" :class="repStats.totalGasto > 0 ? 'text-emerald-700' : 'text-slate-400'">
+                    {{ repStats.precioGalProm > 0 ? `$ ${repStats.precioGalProm.toLocaleString('es-CO')}/Gal` : (repStats.totalGasto > 0 ? 'Sin galones' : 'Sin facturas aún') }}
+                  </span>
+                </div>
+              </div>
+
+              <div class="p-3 bg-white rounded-xl border border-slate-200 shadow-xs flex flex-col justify-between">
+                <div class="flex items-center justify-between text-[#76767e] text-[10.5px] font-semibold mb-1">
+                  <span class="uppercase tracking-wider font-data-mono">Rendimiento</span>
+                  <span class="material-symbols-outlined text-[16px] text-emerald-600">speed</span>
+                </div>
+                <div class="text-[20px] font-bold text-emerald-700 font-data-mono [font-variant-numeric:tabular-nums]">{{ repStats.rendimientoPromedio }} Km/Gal</div>
+                <div class="text-[10px] text-slate-500 font-data-mono pt-1 mt-1 border-t border-slate-100 truncate">
+                  Costo Prom: $ {{ repStats.costoPromedioKm.toLocaleString('es-CO') }} / Km
+                </div>
+              </div>
+
+              <div
+                @click="repStats.topVeh && abrirVehiculoDesdeReporte(repStats.topVeh)"
+                class="p-3 bg-amber-50/70 rounded-xl border border-amber-200/80 shadow-xs flex flex-col justify-between transition-all"
+                :class="repStats.topVeh ? 'cursor-pointer hover:border-amber-400 hover:shadow-sm' : ''"
+                :title="repStats.topVeh ? 'Ver historial y detalle del vehículo' : ''"
+              >
+                <div class="flex items-center justify-between text-amber-800 text-[10.5px] font-semibold mb-1">
+                  <span class="uppercase tracking-wider font-data-mono flex items-center gap-1">
+                    <span class="material-symbols-outlined text-[15px] text-[#FF5E14]">emoji_events</span>Top Conductor
+                  </span>
+                  <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[9px] font-bold font-data-mono">#1</span>
+                </div>
+                <div class="font-semibold text-xs text-slate-900 truncate leading-snug">
+                  {{ repStats.topVeh ? `${repStats.topVeh.nombre} (${repStats.topVeh.placa})` : '—' }}
+                </div>
+                <div class="text-[10px] text-blue-700 font-data-mono font-bold pt-1 mt-1 border-t border-amber-200/60 truncate">
+                  {{ repStats.topVeh ? `${repStats.topVeh.km.toLocaleString('es-CO')} Km en periodo` : '0 Km en periodo' }}
+                </div>
+              </div>
+            </div>
+
+            <!-- 2. GRÁFICOS VISUALES PROPORCIONALES (SEGMENTED TABS) -->
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+              <div class="px-3.5 sm:px-4 py-2.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 bg-slate-50/60">
+                <div class="flex items-center gap-1 p-1 bg-slate-200/70 rounded-xl w-full sm:w-auto justify-between sm:justify-start">
+                  <button
+                    type="button"
+                    @click="tabRepActiva = 'km'"
+                    class="flex-1 sm:flex-initial justify-center px-2.5 sm:px-3 py-1 rounded-lg text-xs transition-all cursor-pointer flex items-center gap-1"
+                    :class="tabRepActiva === 'km' ? 'font-bold bg-white text-slate-900 shadow-2xs' : 'font-semibold text-slate-600 hover:text-slate-900'"
+                  >
+                    <span class="material-symbols-outlined text-[15px] text-blue-600">stacked_bar_chart</span>
+                    <span class="max-sm:hidden inline">Km por Vehículo</span>
+                    <span class="sm:hidden">Km</span>
+                  </button>
+                  <button
+                    type="button"
+                    @click="tabRepActiva = 'rend'"
+                    class="flex-1 sm:flex-initial justify-center px-2.5 sm:px-3 py-1 rounded-lg text-xs transition-all cursor-pointer flex items-center gap-1"
+                    :class="tabRepActiva === 'rend' ? 'font-bold bg-white text-slate-900 shadow-2xs' : 'font-semibold text-slate-600 hover:text-slate-900'"
+                  >
+                    <span class="material-symbols-outlined text-[15px] text-emerald-600">speed</span>
+                    <span class="max-sm:hidden inline">Rendimiento (Km/Gal)</span>
+                    <span class="sm:hidden">Eficiencia</span>
+                  </button>
+                  <button
+                    type="button"
+                    @click="tabRepActiva = 'tipo'"
+                    class="flex-1 sm:flex-initial justify-center px-2.5 sm:px-3 py-1 rounded-lg text-xs transition-all cursor-pointer flex items-center gap-1"
+                    :class="tabRepActiva === 'tipo' ? 'font-bold bg-white text-slate-900 shadow-2xs' : 'font-semibold text-slate-600 hover:text-slate-900'"
+                  >
+                    <span class="material-symbols-outlined text-[15px] text-amber-700">pie_chart</span>
+                    <span class="max-sm:hidden inline">Distribución por Tipo</span>
+                    <span class="sm:hidden">Tipo</span>
+                  </button>
+                </div>
+                <div class="text-[11px] text-slate-500 font-data-mono max-sm:hidden block">
+                  {{
+                    tabRepActiva === 'km'
+                      ? 'Ranking de distancia recorrida (Km) en el periodo'
+                      : tabRepActiva === 'rend'
+                        ? 'Eficiencia energética y rendimiento Km / Galón'
+                        : 'Distribución comparativa entre Motos y Camionetas'
+                  }}
+                </div>
+              </div>
+
+              <div class="p-3.5 sm:p-4">
+                <div v-if="rankingReporteFiltrado.length === 0" class="py-10 text-center text-slate-400 font-data-mono">
+                  <span class="material-symbols-outlined text-[36px] text-slate-300 mb-1 block">bar_chart</span>
+                  <p class="text-xs">No se encontraron movimientos para el filtro seleccionado.</p>
+                </div>
+
+                <!-- VISTA 1: KM RECORRIDOS POR VEHÍCULO -->
+                <div v-else-if="tabRepActiva === 'km'" class="space-y-2.5">
+                  <div
+                    v-for="(r, idx) in rankingPorKm"
+                    :key="`km-${r.vehiculo_id || r.placa}`"
+                    @click="abrirVehiculoDesdeReporte(r)"
+                    title="Ver historial y detalle del vehículo"
+                    class="p-2.5 rounded-xl bg-slate-50/70 border border-slate-200/80 hover:bg-white hover:border-blue-300 hover:shadow-xs transition-all space-y-1.5 cursor-pointer group"
+                  >
+                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-[11.5px]">
+                      <div class="flex items-center gap-1.5 flex-wrap min-w-0">
+                        <span v-if="idx === 0" class="text-amber-500 font-bold">🥇</span>
+                        <span v-else-if="idx === 1" class="text-slate-400 font-bold">🥈</span>
+                        <span v-else-if="idx === 2" class="text-amber-700 font-bold">🥉</span>
+                        <span v-else class="text-slate-400 font-data-mono text-[10px] w-4 inline-block">{{ idx + 1 }}.</span>
+                        <strong class="text-slate-900 font-semibold truncate max-w-[220px] sm:max-w-[320px]">{{ r.nombre }}</strong>
+                        <span class="font-data-mono text-[10.5px] font-bold text-[#0B132B] bg-blue-50 px-1.5 py-0.5 rounded border border-blue-200">#{{ r.placa }}</span>
+                        <span
+                          class="text-[9px] font-data-mono px-1.5 py-0.5 rounded border"
+                          :class="r.tipo === 'CAMIONETA' ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-sky-50 text-sky-800 border-sky-200'"
+                        >{{ r.tipo === 'CAMIONETA' ? 'AUTO' : 'MOTO' }}</span>
+                        <span class="text-[10px] text-slate-400 font-data-mono max-md:hidden inline">&bull; {{ r.zona_base || 'GENERAL' }}</span>
+                      </div>
+                      <div class="flex items-center gap-1.5 self-end sm:self-auto shrink-0 font-data-mono">
+                        <span class="text-xs font-bold text-slate-900 [font-variant-numeric:tabular-nums]">{{ r.km.toLocaleString('es-CO') }} Km</span>
+                        <span class="text-[10px] text-slate-400 font-semibold">({{ pctKmReporte(r.km) }}%)</span>
+                        <span class="material-symbols-outlined text-[15px] text-slate-400 group-hover:text-blue-600 transition-colors">chevron_right</span>
+                      </div>
+                    </div>
+                    <div class="w-full bg-slate-200/80 h-3 rounded-full overflow-hidden p-0.5">
+                      <div
+                        class="h-full rounded-full transition-all duration-500 shadow-2xs"
+                        :class="r.tipo === 'CAMIONETA' ? 'bg-amber-600' : 'bg-sky-600'"
+                        :style="{ width: pctKmReporte(r.km) + '%' }"
+                      ></div>
+                    </div>
                   </div>
-                  <div class="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
-                    <div 
-                      class="h-full rounded-full bg-gradient-to-r from-[#FF5E14] to-amber-500 transition-all"
-                      :style="{ width: maxGastoReporte > 0 ? Math.max(4, (item.gasto / maxGastoReporte) * 100) + '%' : '4%' }"
-                    ></div>
+                </div>
+
+                <!-- VISTA 2: RENDIMIENTO (KM/GAL) -->
+                <div v-else-if="tabRepActiva === 'rend'" class="space-y-2.5">
+                  <div v-if="!hayTanqueoEnReporte" class="p-3.5 rounded-xl bg-amber-50/90 border border-amber-200 text-xs text-amber-900 flex items-start gap-2.5">
+                    <span class="material-symbols-outlined text-[20px] text-amber-600 shrink-0 mt-0.5">info</span>
+                    <div>
+                      <strong>Sin registros de combustible en este filtro</strong>
+                      <p class="text-[11px] text-amber-800 mt-0.5">Los vehículos registran odómetros, pero aún no tienen galones registrados en el periodo.</p>
+                    </div>
+                  </div>
+
+                  <div
+                    v-for="r in rankingPorRendimiento"
+                    :key="`rend-${r.vehiculo_id || r.placa}`"
+                    @click="abrirVehiculoDesdeReporte(r)"
+                    title="Ver historial y detalle del vehículo"
+                    class="p-2.5 rounded-xl bg-slate-50/70 border border-slate-200/80 hover:bg-white hover:border-emerald-300 hover:shadow-xs transition-all space-y-1.5 cursor-pointer group"
+                  >
+                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-[11.5px]">
+                      <div class="flex items-center gap-1.5 flex-wrap min-w-0">
+                        <strong class="text-slate-900 font-semibold truncate max-w-[240px] group-hover:text-emerald-700 transition-colors">{{ r.nombre }}</strong>
+                        <span class="font-data-mono text-[10.5px] font-bold text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">#{{ r.placa }}</span>
+                      </div>
+                      <div class="flex items-center gap-1.5 self-end sm:self-auto shrink-0 font-data-mono text-xs">
+                        <template v-if="r.galones > 0">
+                          <strong class="text-emerald-700">{{ r.rendimiento }} Km/Gal</strong>
+                          <span class="text-slate-400">&bull;</span>
+                          <span class="text-slate-500">$ {{ r.costo_km.toLocaleString('es-CO') }}/Km</span>
+                        </template>
+                        <template v-else>
+                          <span class="text-amber-700 text-[10.5px]">0 galones &bull; {{ r.km.toLocaleString('es-CO') }} Km rodados</span>
+                        </template>
+                        <span class="material-symbols-outlined text-[15px] text-slate-400 group-hover:text-emerald-600 transition-colors">chevron_right</span>
+                      </div>
+                    </div>
+                    <div class="w-full bg-slate-200/80 h-3 rounded-full overflow-hidden p-0.5">
+                      <div
+                        class="h-full rounded-full transition-all duration-500 shadow-2xs"
+                        :class="r.galones > 0 ? 'bg-gradient-to-r from-emerald-500 to-teal-600' : 'bg-slate-200'"
+                        :style="{ width: r.galones > 0 ? pctRendReporte(r.rendimiento) + '%' : '0%' }"
+                      ></div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- VISTA 3: DISTRIBUCIÓN POR TIPO (MOTOS VS CAMIONETAS) -->
+                <div v-else class="space-y-3.5">
+                  <div class="p-3.5 rounded-xl bg-white border border-slate-200 shadow-xs space-y-2.5">
+                    <div class="flex items-center justify-between text-xs font-bold text-slate-800">
+                      <span class="flex items-center gap-1.5 text-blue-700">
+                        <span class="material-symbols-outlined text-[16px]">two_wheeler</span>
+                        <span>Motos ({{ distribucionTipo.pctM }}%)</span>
+                      </span>
+                      <span class="flex items-center gap-1.5 text-amber-800">
+                        <span>Camionetas ({{ distribucionTipo.pctC }}%)</span>
+                        <span class="material-symbols-outlined text-[16px]">local_shipping</span>
+                      </span>
+                    </div>
+                    <svg class="w-full h-4 rounded-full overflow-hidden bg-slate-100 border border-slate-200" viewBox="0 0 100 8" preserveAspectRatio="none" role="img" :aria-label="`Distribución Motos ${distribucionTipo.pctM}% vs Camionetas ${distribucionTipo.pctC}%`">
+                      <rect x="0" y="0" :width="distribucionTipo.pctM" height="8" fill="#0284c7" />
+                      <rect :x="distribucionTipo.pctM" y="0" :width="distribucionTipo.pctC" height="8" fill="#d97706" />
+                    </svg>
+                  </div>
+
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div class="p-3.5 rounded-xl bg-blue-50/60 border border-blue-200 space-y-2">
+                      <div class="flex items-center justify-between">
+                        <strong class="text-sm font-bold text-blue-900 flex items-center gap-1.5">
+                          <span class="material-symbols-outlined text-[18px]">two_wheeler</span>
+                          <span>Motos ({{ distribucionTipo.m.cantidad }})</span>
+                        </strong>
+                        <span class="font-data-mono text-xs font-bold text-blue-800 bg-white px-2 py-0.5 rounded-full border border-blue-200">{{ distribucionTipo.m.km.toLocaleString('es-CO') }} Km</span>
+                      </div>
+                      <div class="grid grid-cols-2 gap-2 text-xs font-data-mono pt-2 border-t border-blue-200/60">
+                        <div><span class="text-slate-500 block text-[10px]">Prom / Moto:</span><strong>{{ distribucionTipo.m.promKm.toLocaleString('es-CO') }} Km</strong></div>
+                        <div><span class="text-slate-500 block text-[10px]">Gasto Total:</span><strong>$ {{ distribucionTipo.m.gasto.toLocaleString('es-CO') }}</strong></div>
+                        <div><span class="text-slate-500 block text-[10px]">Rendimiento:</span><strong class="text-emerald-700">{{ distribucionTipo.m.rendimiento > 0 ? `${distribucionTipo.m.rendimiento} Km/G` : '—' }}</strong></div>
+                        <div><span class="text-slate-500 block text-[10px]">Costo / Km:</span><strong>{{ distribucionTipo.m.costoKm > 0 ? `$ ${distribucionTipo.m.costoKm}/Km` : '—' }}</strong></div>
+                      </div>
+                    </div>
+
+                    <div class="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 space-y-2">
+                      <div class="flex items-center justify-between">
+                        <strong class="text-sm font-bold text-amber-800 flex items-center gap-1.5">
+                          <span class="material-symbols-outlined text-[18px]">local_shipping</span>
+                          <span>Camionetas ({{ distribucionTipo.c.cantidad }})</span>
+                        </strong>
+                        <span class="font-data-mono text-xs font-bold text-amber-800 bg-white px-2 py-0.5 rounded-full border border-amber-200">{{ distribucionTipo.c.km.toLocaleString('es-CO') }} Km</span>
+                      </div>
+                      <div class="grid grid-cols-2 gap-2 text-xs font-data-mono pt-2 border-t border-amber-200/60">
+                        <div><span class="text-slate-500 block text-[10px]">Prom / Auto:</span><strong>{{ distribucionTipo.c.promKm.toLocaleString('es-CO') }} Km</strong></div>
+                        <div><span class="text-slate-500 block text-[10px]">Gasto Total:</span><strong>$ {{ distribucionTipo.c.gasto.toLocaleString('es-CO') }}</strong></div>
+                        <div><span class="text-slate-500 block text-[10px]">Rendimiento:</span><strong class="text-emerald-700">{{ distribucionTipo.c.rendimiento > 0 ? `${distribucionTipo.c.rendimiento} Km/G` : '—' }}</strong></div>
+                        <div><span class="text-slate-500 block text-[10px]">Costo / Km:</span><strong>{{ distribucionTipo.c.costoKm > 0 ? `$ ${distribucionTipo.c.costoKm}/Km` : '—' }}</strong></div>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
             </div>
+
+            <!-- 3. DESGLOSE DETALLADO CON TOGGLE SOLO ALERTAS -->
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+              <div class="px-3.5 sm:px-4 py-2.5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="material-symbols-outlined text-[18px] text-[#FF5E14]">table_chart</span>
+                  <h4 class="text-xs sm:text-sm font-bold text-slate-800">Desglose Detallado</h4>
+                  <span class="font-data-mono text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                    {{ filasTablaReporte.length }} de {{ rankingReporteFiltrado.length }} registros
+                  </span>
+                  <button
+                    type="button"
+                    @click="soloAlertasRep = !soloAlertasRep"
+                    class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-data-mono font-bold border cursor-pointer transition-colors"
+                    :class="soloAlertasRep ? 'bg-rose-600 text-white border-rose-600 shadow-2xs' : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'"
+                    title="Filtrar solo vehículos con sobrecosto $/Km, bajo rendimiento o falta de recibos"
+                  >
+                    <span class="w-1.5 h-1.5 rounded-full" :class="soloAlertasRep ? 'bg-white' : 'bg-rose-500'"></span>
+                    <span>Solo Alertas ({{ totalAlertasReporte }})</span>
+                  </button>
+                </div>
+                <div class="relative w-full sm:w-64">
+                  <span class="material-symbols-outlined text-[15px] text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none">search</span>
+                  <input
+                    type="text"
+                    v-model="filtroTablaRep"
+                    placeholder="Buscar placa, conductor, zona..."
+                    class="w-full text-xs pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-[#FF5E14]"
+                  />
+                </div>
+              </div>
+
+              <!-- Tabla Ordenable Desktop -->
+              <div class="max-sm:hidden overflow-x-auto">
+                <table class="w-full text-[11px] text-left">
+                  <thead class="bg-slate-50 text-slate-600 font-bold border-b border-slate-200">
+                    <tr>
+                      <th @click="ordenarTablaReporte('nombre')" class="p-2.5 cursor-pointer hover:text-slate-900 select-none">Vehículo &amp; Conductor</th>
+                      <th class="p-2.5 text-center">Tipo</th>
+                      <th class="p-2.5 text-center">Zona</th>
+                      <th @click="ordenarTablaReporte('km')" class="p-2.5 text-right font-data-mono cursor-pointer hover:text-blue-700 select-none">Km &#8597;</th>
+                      <th @click="ordenarTablaReporte('galones')" class="p-2.5 text-right font-data-mono cursor-pointer hover:text-slate-900 select-none">Galones &#8597;</th>
+                      <th @click="ordenarTablaReporte('gasto')" class="p-2.5 text-right font-data-mono cursor-pointer hover:text-slate-900 select-none">Gasto &#8597;</th>
+                      <th @click="ordenarTablaReporte('rend')" class="p-2.5 text-right font-data-mono cursor-pointer hover:text-slate-900 select-none">Rendimiento &#8597;</th>
+                      <th @click="ordenarTablaReporte('costo_km')" class="p-2.5 text-right font-data-mono cursor-pointer hover:text-rose-700 select-none">Costo / Km &#8597;</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    <tr v-if="filasTablaReporte.length === 0">
+                      <td colspan="8" class="p-4 text-center text-slate-400 font-data-mono">No se encontraron vehículos con el filtro actual.</td>
+                    </tr>
+                    <tr
+                      v-for="{ r, anom } in filasTablaReporte"
+                      :key="`tbl-${r.vehiculo_id || r.placa}`"
+                      @click="abrirVehiculoDesdeReporte(r)"
+                      title="Ver historial y detalle del vehículo"
+                      class="transition-colors cursor-pointer group"
+                      :class="anom?.nivel === 'critica' ? 'bg-rose-50/30 hover:bg-rose-50/60' : (anom?.nivel === 'aviso' ? 'bg-amber-50/20 hover:bg-amber-50/50' : 'hover:bg-slate-50')"
+                    >
+                      <td class="p-2.5">
+                        <div class="font-bold text-slate-900 leading-snug flex items-center gap-1 flex-wrap">
+                          <span>{{ r.nombre }}</span>
+                          <span class="material-symbols-outlined text-[13px] text-slate-400">open_in_new</span>
+                        </div>
+                        <div class="font-data-mono text-[#0B132B] font-bold text-[10px]">#{{ r.placa }}</div>
+                      </td>
+                      <td class="p-2.5 text-center">
+                        <span
+                          class="inline-flex items-center px-1.5 py-0.5 rounded-full font-data-mono text-[9px] font-semibold border"
+                          :class="r.tipo === 'CAMIONETA' ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-sky-50 text-sky-800 border-sky-200'"
+                        >{{ r.tipo === 'CAMIONETA' ? 'AUTO' : 'MOTO' }}</span>
+                      </td>
+                      <td class="p-2.5 text-center font-data-mono text-[10px] text-slate-500 uppercase">{{ r.zona_base || 'GENERAL' }}</td>
+                      <td class="p-2.5 text-right font-data-mono font-bold text-slate-900">{{ r.km.toLocaleString('es-CO') }} Km</td>
+                      <td class="p-2.5 text-right font-data-mono text-amber-800">
+                        <span v-if="r.galones > 0">{{ r.galones }} gal</span>
+                        <span v-else class="text-slate-400 italic">0 gal</span>
+                      </td>
+                      <td class="p-2.5 text-right font-data-mono font-bold text-slate-900">$ {{ r.gasto.toLocaleString('es-CO') }}</td>
+                      <td class="p-2.5 text-right font-data-mono font-semibold" :class="r.galones > 0 ? (anom?.nivel === 'critica' ? 'text-rose-700' : 'text-emerald-700') : 'text-slate-400'">
+                        <template v-if="r.galones > 0">{{ r.rendimiento }} Km/Gal</template>
+                        <span v-else-if="anom" class="px-1.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[10px]">Sin recibos</span>
+                        <span v-else class="text-slate-400 italic font-normal">Sin recibos</span>
+                      </td>
+                      <td class="p-2.5 text-right font-data-mono text-slate-600">
+                        <span v-if="r.gasto > 0 && r.km > 0 && anom?.nivel === 'critica'" class="px-1.5 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-rose-700 font-bold">
+                          &#9888; $ {{ r.costo_km.toLocaleString('es-CO') }}/Km
+                        </span>
+                        <template v-else-if="r.gasto > 0 && r.km > 0">$ {{ r.costo_km.toLocaleString('es-CO') }}/Km</template>
+                        <template v-else>—</template>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <!-- Tarjetas Apilables Móvil -->
+              <div class="sm:hidden divide-y divide-slate-100">
+                <div v-if="filasTablaReporte.length === 0" class="p-4 text-center text-slate-400 text-xs font-data-mono">
+                  No se encontraron vehículos con el filtro actual.
+                </div>
+                <div
+                  v-for="{ r, anom } in filasTablaReporte"
+                  :key="`mob-${r.vehiculo_id || r.placa}`"
+                  @click="abrirVehiculoDesdeReporte(r)"
+                  class="p-3 space-y-1.5 cursor-pointer"
+                  :class="anom?.nivel === 'critica' ? 'bg-rose-50/40' : (anom?.nivel === 'aviso' ? 'bg-amber-50/30' : 'bg-white')"
+                >
+                  <div class="flex items-start justify-between gap-2">
+                    <div class="min-w-0">
+                      <div class="font-bold text-xs text-slate-900 truncate">{{ r.nombre }}</div>
+                      <div class="text-[10.5px] font-data-mono text-slate-500">#{{ r.placa }} &bull; {{ r.tipo === 'CAMIONETA' ? 'AUTO' : 'MOTO' }} &bull; {{ r.zona_base || 'GENERAL' }}</div>
+                    </div>
+                    <span
+                      v-if="anom"
+                      class="px-2 py-0.5 rounded-full text-[10px] font-data-mono font-bold border shrink-0"
+                      :class="anom.nivel === 'critica' ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-amber-50 text-amber-800 border-amber-200'"
+                    >{{ anom.etiqueta }}</span>
+                    <span v-else-if="r.galones > 0" class="px-2 py-0.5 rounded-full text-[10px] font-data-mono font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                      {{ r.rendimiento }} Km/Gal
+                    </span>
+                    <span v-else class="px-2 py-0.5 rounded-full text-[10px] font-data-mono bg-slate-100 text-slate-500 shrink-0">Sin consumo</span>
+                  </div>
+                  <div class="grid grid-cols-3 gap-1.5 text-[11px] font-data-mono pt-1 text-slate-700">
+                    <div><span class="text-slate-400 text-[9px] block">KM</span><strong>{{ r.km.toLocaleString('es-CO') }}</strong></div>
+                    <div><span class="text-slate-400 text-[9px] block">GAL</span><strong>{{ r.galones }}</strong></div>
+                    <div class="text-right"><span class="text-slate-400 text-[9px] block">GASTO</span><strong>$ {{ r.gasto.toLocaleString('es-CO') }}</strong></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Footer Modal -->
+          <div class="bg-white px-4 py-2.5 border-t border-slate-200 flex items-center justify-between gap-2 shrink-0">
+            <span class="text-[11px] text-slate-400 font-data-mono">TeleOps Flota &bull; Analítica Operativa</span>
+            <button type="button" @click="modalActivo = null" class="px-4 py-1.5 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 active:scale-95 border border-slate-200 rounded-lg cursor-pointer transition-all">Cerrar</button>
           </div>
         </div>
       </div>
@@ -989,7 +1381,7 @@ const enviando = ref(false)
 const vehiculos = ref<any[]>(flotaCache?.vehiculos || [])
 const tecnicos = ref<any[]>(flotaCache?.tecnicos || [])
 const filtroTexto = ref('')
-const filtroTipo = ref<'TODOS' | 'MOTO' | 'CAMIONETA' | 'SIN_ASIGNAR'>('TODOS')
+const filtroTipo = ref<'TODOS' | 'MOTO' | 'CAMIONETA' | 'ABIERTAS' | 'SIN_ASIGNAR'>('TODOS')
 
 const modalActivo = ref<null | 'km_inicial' | 'km_final' | 'tanqueo' | 'vehiculo' | 'historial' | 'reporte'>(null)
 const modalEdicion = ref<null | 'editar_jornada' | 'editar_tanqueada' | 'reasignar_vehiculo'>(null)
@@ -1050,7 +1442,24 @@ const formReasignar = reactive({
 
 const historial = reactive<{ jornadas: any[]; tanqueadas: any[] }>({ jornadas: [], tanqueadas: [] })
 const filtroRep = reactive({ desde: `${hoyColombiaYMD().slice(0, 7)}-01`, hasta: hoyColombiaYMD() })
+const presetRepActivo = ref<'hoy' | 'mes_actual' | 'mes_anterior' | null>('mes_actual')
+const filtroRepTipo = ref<'TODOS' | 'MOTO' | 'CAMIONETA'>('TODOS')
+const filtroRepZona = ref('')
+const tabRepActiva = ref<'km' | 'rend' | 'tipo'>('km')
+const soloAlertasRep = ref(false)
+const filtroTablaRep = ref('')
+const sortColRep = ref<'nombre' | 'km' | 'galones' | 'gasto' | 'rend' | 'costo_km'>('km')
+const sortDirRep = ref<'asc' | 'desc'>('desc')
 const reporteData = reactive<{ resumen: any; porVehiculo: any[] }>({ resumen: {}, porVehiculo: [] })
+
+function esVehiculoJornadaAbierta(v: any) {
+  return Boolean(v && (v.estado_jornada_hoy === 'EN_RUTA' || v.jornada_abierta_previa))
+}
+
+const cantMotos = computed(() => vehiculos.value.filter(v => v.tipo !== 'CAMIONETA').length)
+const cantCamionetas = computed(() => vehiculos.value.filter(v => v.tipo === 'CAMIONETA').length)
+const cantAbiertas = computed(() => vehiculos.value.filter(v => esVehiculoJornadaAbierta(v)).length)
+const cantReserva = computed(() => vehiculos.value.filter(v => !v.tecnico_id || String(v.tecnico_id).trim() === '' || v.tecnico_id === 'SIN_ASIGNAR').length)
 
 // KPIs Dinámicos Reales (espejo de renderizarKpisFlota_)
 const kpiTotalGasto = computed(() => vehiculos.value.reduce((acc, v) => acc + Number(v.gasto_mes || 0), 0))
@@ -1069,9 +1478,10 @@ const vehiculosFiltrados = computed(() => {
   return vehiculos.value.filter(v => {
     if (filtroTipo.value === 'MOTO' && v.tipo !== 'MOTO') return false
     if (filtroTipo.value === 'CAMIONETA' && v.tipo !== 'CAMIONETA') return false
-    if (filtroTipo.value === 'SIN_ASIGNAR' && v.tecnico_id !== 'SIN_ASIGNAR') return false
+    if (filtroTipo.value === 'ABIERTAS' && !esVehiculoJornadaAbierta(v)) return false
+    if (filtroTipo.value === 'SIN_ASIGNAR' && String(v.tecnico_id || '').trim() !== '' && v.tecnico_id !== 'SIN_ASIGNAR') return false
     if (q) {
-      const cad = `${v.placa} ${v.nombre_identificador} ${v.tecnico_nombre} ${v.tecnico_secundario_nombre || ''} ${v.marca_modelo}`.toLowerCase()
+      const cad = `${v.placa} ${v.nombre_identificador} ${v.tecnico_nombre} ${v.tecnico_secundario_nombre || ''} ${v.marca_modelo} ${v.zona_base || ''}`.toLowerCase()
       if (!cad.includes(q)) return false
     }
     return true
@@ -1091,9 +1501,176 @@ const recorridoEnVivo = computed(() => {
   return Number(formKmFin.km_final) - kmBaseCalculo.value
 })
 
-const maxGastoReporte = computed(() => {
-  return Math.max(0, ...reporteData.porVehiculo.map(i => Number(i.gasto || 0)))
+const rankingReporteNormalizado = computed(() => {
+  const zonaPorVeh = new Map<string, string>()
+  for (const v of vehiculos.value) {
+    if (v?.vehiculo_id) zonaPorVeh.set(String(v.vehiculo_id), String(v.zona_base || '').trim())
+  }
+  const lista = Array.isArray(reporteData.porVehiculo) ? reporteData.porVehiculo : []
+  return lista.map(r => {
+    const id = String(r.vehiculo_id || '')
+    const km = Number(r.km || 0)
+    const gasto = Number(r.gasto || 0)
+    const galones = Number(r.galones || 0)
+    const tipo = String(r.tipo || 'MOTO').toUpperCase() === 'CAMIONETA' ? 'CAMIONETA' : 'MOTO'
+    const rend = Number(r.rendimiento ?? r.rendimiento_km_galon ?? (galones > 0 && km > 0 ? Number((km / galones).toFixed(1)) : 0))
+    const costoKm = Number(r.costo_km ?? r.costo_por_km ?? (km > 0 && gasto > 0 ? Math.round(gasto / km) : 0))
+    return {
+      vehiculo_id: id,
+      placa: String(r.placa || ''),
+      nombre: String(r.nombre_identificador || r.nombre || r.tecnico_nombre || r.placa || ''),
+      tecnico_nombre: String(r.tecnico_nombre || r.nombre || ''),
+      tipo,
+      zona_base: String(r.zona_base || zonaPorVeh.get(id) || 'GENERAL').trim() || 'GENERAL',
+      km,
+      gasto,
+      galones,
+      rendimiento: rend,
+      costo_km: costoKm
+    }
+  })
 })
+
+const zonasReporte = computed(() => {
+  const set = new Set<string>()
+  for (const r of rankingReporteNormalizado.value) {
+    if (r.zona_base) set.add(r.zona_base)
+  }
+  return Array.from(set).sort((a, b) => a.localeCompare(b))
+})
+
+const conteoRepTipo = computed(() => {
+  const all = rankingReporteNormalizado.value
+  const motos = all.filter(r => r.tipo !== 'CAMIONETA').length
+  const autos = all.filter(r => r.tipo === 'CAMIONETA').length
+  return { todos: all.length, motos, autos }
+})
+
+const rankingReporteFiltrado = computed(() => {
+  return rankingReporteNormalizado.value.filter(r => {
+    if (filtroRepTipo.value === 'MOTO' && r.tipo !== 'MOTO') return false
+    if (filtroRepTipo.value === 'CAMIONETA' && r.tipo !== 'CAMIONETA') return false
+    if (filtroRepZona.value && r.zona_base !== filtroRepZona.value) return false
+    return true
+  })
+})
+
+const repStats = computed(() => {
+  const list = rankingReporteFiltrado.value
+  const hayFiltro = filtroRepTipo.value !== 'TODOS' || Boolean(filtroRepZona.value)
+  let totalKm = 0, totalGasto = 0, totalGalones = 0, kmConGal = 0, kmMotos = 0, kmCamionetas = 0
+  for (const r of list) {
+    totalKm += r.km
+    totalGasto += r.gasto
+    totalGalones += r.galones
+    if (r.galones > 0 && r.km > 0) kmConGal += r.km
+    if (r.tipo === 'CAMIONETA') kmCamionetas += r.km
+    else kmMotos += r.km
+  }
+  totalGalones = Math.round(totalGalones * 100) / 100
+  if (!hayFiltro && reporteData.resumen?.totalKm !== undefined) {
+    totalKm = Number(reporteData.resumen.totalKm || 0)
+    totalGasto = Number(reporteData.resumen.totalGasto || 0)
+    totalGalones = Number(reporteData.resumen.totalGalones || 0)
+    kmMotos = Number(reporteData.resumen.kmMotos ?? kmMotos)
+    kmCamionetas = Number(reporteData.resumen.kmCamionetas ?? kmCamionetas)
+  }
+  const rendimientoPromedio = totalGalones > 0 && kmConGal > 0
+    ? Math.round((kmConGal / totalGalones) * 10) / 10
+    : Number(!hayFiltro ? (reporteData.resumen?.rendimientoPromedio || 0) : 0)
+  const costoPromedioKm = totalKm > 0 ? Math.round(totalGasto / totalKm) : Number(!hayFiltro ? (reporteData.resumen?.costoPromedioKm || 0) : 0)
+  const precioGalProm = totalGalones > 0 && totalGasto > 0 ? Math.round(totalGasto / totalGalones) : 0
+  const topVeh = [...list].sort((a, b) => b.km - a.km)[0] || null
+  return { totalKm, totalGasto, totalGalones, kmMotos, kmCamionetas, rendimientoPromedio, costoPromedioKm, precioGalProm, topVeh }
+})
+
+const rankingPorKm = computed(() => [...rankingReporteFiltrado.value].sort((a, b) => b.km - a.km))
+const maxKmReporte = computed(() => Math.max(1, ...rankingReporteFiltrado.value.map(r => r.km)))
+function pctKmReporte(km: number) {
+  return Math.min(100, Math.max(4, Math.round((km / maxKmReporte.value) * 100)))
+}
+
+const rankingPorRendimiento = computed(() => [...rankingReporteFiltrado.value].sort((a, b) => b.rendimiento - a.rendimiento))
+const hayTanqueoEnReporte = computed(() => rankingReporteFiltrado.value.some(r => r.galones > 0))
+const maxRendReporte = computed(() => Math.max(100, ...rankingReporteFiltrado.value.map(r => r.rendimiento)))
+function pctRendReporte(rend: number) {
+  return Math.min(100, Math.max(5, Math.round((rend / maxRendReporte.value) * 100)))
+}
+
+const distribucionTipo = computed(() => {
+  const resumir = (lista: typeof rankingReporteFiltrado.value) => {
+    let km = 0, gasto = 0, gal = 0, kmConGal = 0
+    for (const r of lista) {
+      km += r.km
+      gasto += r.gasto
+      gal += r.galones
+      if (r.galones > 0 && r.km > 0) kmConGal += r.km
+    }
+    return {
+      cantidad: lista.length,
+      km,
+      promKm: lista.length > 0 ? Math.round(km / lista.length) : 0,
+      gasto,
+      rendimiento: gal > 0 && kmConGal > 0 ? Math.round((kmConGal / gal) * 10) / 10 : 0,
+      costoKm: km > 0 ? Math.round(gasto / km) : 0
+    }
+  }
+  const m = resumir(rankingReporteFiltrado.value.filter(r => r.tipo !== 'CAMIONETA'))
+  const c = resumir(rankingReporteFiltrado.value.filter(r => r.tipo === 'CAMIONETA'))
+  const totalKmCat = Math.max(1, m.km + c.km)
+  const pctM = Math.round((m.km / totalKmCat) * 100)
+  return { m, c, pctM, pctC: 100 - pctM }
+})
+
+function evaluarAnomaliaReporte(r: { tipo: string; km: number; galones: number; rendimiento: number; costo_km: number }, costoPromFlota: number) {
+  const limiteCosto = r.tipo === 'CAMIONETA' ? Math.max(950, costoPromFlota * 3.5) : Math.max(400, costoPromFlota * 2.4)
+  if (r.galones > 0 && r.km > 0 && (r.costo_km > limiteCosto || (r.tipo === 'MOTO' && r.rendimiento > 0 && r.rendimiento < 20))) {
+    return { nivel: 'critica' as const, etiqueta: `⚠ $${r.costo_km.toLocaleString('es-CO')}/Km · ${r.rendimiento} Km/Gal` }
+  }
+  if (r.km >= 250 && r.galones === 0) {
+    return { nivel: 'aviso' as const, etiqueta: 'Sin recibos registrados' }
+  }
+  return null
+}
+
+const rankingConAnomalias = computed(() => {
+  const costoProm = Number(repStats.value.costoPromedioKm || 150)
+  return rankingReporteFiltrado.value.map(r => ({ r, anom: evaluarAnomaliaReporte(r, costoProm) }))
+})
+
+const totalAlertasReporte = computed(() => rankingConAnomalias.value.filter(x => x.anom !== null).length)
+
+const filasTablaReporte = computed(() => {
+  const txt = filtroTablaRep.value.toLowerCase().trim()
+  const list = rankingConAnomalias.value.filter(({ r, anom }) => {
+    if (soloAlertasRep.value && !anom) return false
+    if (!txt) return true
+    return `${r.placa} ${r.nombre} ${r.zona_base} ${r.tipo}`.toLowerCase().includes(txt)
+  })
+  const mult = sortDirRep.value === 'asc' ? 1 : -1
+  return [...list].sort((a, b) => {
+    if (sortColRep.value === 'nombre') return a.r.nombre.localeCompare(b.r.nombre) * mult
+    if (sortColRep.value === 'galones') return (a.r.galones - b.r.galones) * mult
+    if (sortColRep.value === 'gasto') return (a.r.gasto - b.r.gasto) * mult
+    if (sortColRep.value === 'rend') return (a.r.rendimiento - b.r.rendimiento) * mult
+    if (sortColRep.value === 'costo_km') return (a.r.costo_km - b.r.costo_km) * mult
+    return (a.r.km - b.r.km) * mult
+  })
+})
+
+function ordenarTablaReporte(col: 'nombre' | 'km' | 'galones' | 'gasto' | 'rend' | 'costo_km') {
+  if (sortColRep.value === col) {
+    sortDirRep.value = sortDirRep.value === 'desc' ? 'asc' : 'desc'
+  } else {
+    sortColRep.value = col
+    sortDirRep.value = col === 'nombre' ? 'asc' : 'desc'
+  }
+}
+
+function abrirVehiculoDesdeReporte(r: { vehiculo_id?: string; placa?: string }) {
+  const v = vehiculos.value.find(item => (r.vehiculo_id && item.vehiculo_id === r.vehiculo_id) || (r.placa && item.placa === r.placa))
+  if (v) abrirModalHistorial(v)
+}
 
 const recorridoEdicionPreview = computed(() => {
   if (formEditJor.km_final === '' || formEditJor.km_final === null || formEditJor.km_final === undefined) return null
@@ -1295,13 +1872,16 @@ async function cargarReporteGlobal() {
   try {
     const res = await api.getReporteGlobalFlota(filtroRep.desde, filtroRep.hasta)
     reporteData.resumen = res.resumen || {}
-    reporteData.porVehiculo = res.porVehiculo || []
+    reporteData.porVehiculo = Array.isArray(res.porVehiculo)
+      ? res.porVehiculo
+      : (Array.isArray((res as any).ranking_vehiculos) ? (res as any).ranking_vehiculos : [])
   } catch (err: any) {
     notificar(err.message || 'Error cargando reporte', true)
   }
 }
 
 function aplicarPresetReporte(preset: 'hoy' | 'mes_actual' | 'mes_anterior') {
+  presetRepActivo.value = preset
   const hoy = hoyColombiaYMD()
   if (preset === 'hoy') {
     filtroRep.desde = hoy
@@ -1537,10 +2117,10 @@ async function enviarReasignacionVehiculo() {
 }
 
 function exportarCsvReporte() {
-  const headers = ['Placa', 'Vehiculo', 'Tipo', 'Tecnico', 'Km', 'Gasto_COP', 'Galones', 'Rendimiento_KmGal', 'Costo_Km']
-  const rows = reporteData.porVehiculo.map(i => [
-    i.placa, `"${i.nombre_identificador}"`, i.tipo, `"${i.tecnico_nombre}"`,
-    i.km, i.gasto, i.galones, i.rendimiento, i.costo_km
+  const headers = ['Placa', 'Vehiculo', 'Tipo', 'Zona', 'Tecnico', 'Km', 'Gasto_COP', 'Galones', 'Rendimiento_KmGal', 'Costo_Km']
+  const rows = filasTablaReporte.value.map(({ r }) => [
+    r.placa, `"${r.nombre}"`, r.tipo, `"${r.zona_base}"`, `"${r.tecnico_nombre}"`,
+    r.km, r.gasto, r.galones, r.rendimiento, r.costo_km
   ].join(','))
   const csv = '\uFEFF' + [headers.join(','), ...rows].join('\n')
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })

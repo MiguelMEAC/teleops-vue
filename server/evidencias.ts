@@ -25,6 +25,107 @@ const EXT_TO_MIME: Record<string, string> = {
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024 // 5 MB
 
+function sanearFechaYmd(raw?: unknown): string {
+  const s = String(raw ?? '').trim()
+  if (!s || s.startsWith('1899-') || s.startsWith('1900-01-00')) return ''
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s
+  if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(s)) {
+    if (s.endsWith('Z') || /[+-]\d{2}:?\d{2}$/.test(s)) {
+      const d = new Date(s)
+      if (!isNaN(d.getTime())) {
+        return d.toLocaleDateString('en-CA', { timeZone: 'America/Bogota' })
+      }
+    }
+    return s.slice(0, 10)
+  }
+  return s
+}
+
+function sanearHoraHm(raw?: unknown): string {
+  const s = String(raw ?? '').trim()
+  if (!s) return ''
+  if (s.startsWith('1899-') || s.startsWith('1900-') || /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(s)) {
+    const d = new Date(s)
+    if (isNaN(d.getTime())) return ''
+    return d
+      .toLocaleTimeString('en-GB', {
+        timeZone: 'America/Bogota',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      })
+      .replace(/^24:/, '00:')
+  }
+  if (s.includes('1899-')) return ''
+  const m = s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/)
+  if (m) return `${m[1].padStart(2, '0')}:${m[2]}`
+  return s
+}
+
+function sanearFechaHoraDisplay(raw?: unknown): string {
+  const s = String(raw ?? '').trim()
+  if (!s) return ''
+  if (s.startsWith('1899-')) return sanearHoraHm(s)
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(s) && (s.endsWith('Z') || /[+-]\d{2}:?\d{2}$/.test(s))) {
+    const d = new Date(s)
+    if (!isNaN(d.getTime())) {
+      const ymd = d.toLocaleDateString('en-CA', { timeZone: 'America/Bogota' })
+      const hm = d
+        .toLocaleTimeString('en-GB', {
+          timeZone: 'America/Bogota',
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false,
+        })
+        .replace(/^24:/, '00:')
+      return `${ymd} ${hm}`
+    }
+  }
+  if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(s)) {
+    return s.replace('T', ' ').slice(0, 16)
+  }
+  return s
+}
+
+function parsearCoordenadasDto(raw: unknown): { lat: number; lng: number } | null {
+  if (!raw) return null
+  if (typeof raw === 'object' && (raw as any).lat != null && (raw as any).lng != null) {
+    return { lat: Number((raw as any).lat), lng: Number((raw as any).lng) }
+  }
+  const s = String(raw).trim()
+  if (!s) return null
+  try {
+    const parsed = JSON.parse(s)
+    if (parsed && parsed.lat != null && parsed.lng != null) {
+      return { lat: Number(parsed.lat), lng: Number(parsed.lng) }
+    }
+  } catch {}
+  const m = s.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/)
+  return m ? { lat: Number(m[1]), lng: Number(m[2]) } : null
+}
+
+function normalizarTipoServicioDto(tk: Record<string, any>): string {
+  const campos = [tk.tipo_entidad, tk.tipo_ticket, tk.tipo_servicio].map(v => String(v || '').trim().toUpperCase())
+  if (campos.includes('INTERNO') || (campos.every(v => !v) && String(tk.ticket_id || '').trim().toUpperCase().startsWith('INT-'))) {
+    return 'INTERNO'
+  }
+  const idEnt = String(tk.entidad_id || tk.cliente_id || '').trim().toUpperCase()
+  const nomEnt = String(tk.entidad_nombre || tk.cliente_nombre || '').trim().toUpperCase()
+  const act = String(tk.actividad_nombre || tk.actividad || '').trim().toUpperCase()
+  if (
+    campos.includes('ESCUELA') ||
+    idEnt.startsWith('ESC-') ||
+    act.includes('ESCUELA') ||
+    /^(ESCUELA|COLEGIO|INSTITUCION EDUCATIVA|INSTITUCIÓN EDUCATIVA)/.test(nomEnt)
+  ) {
+    return 'ESCUELA'
+  }
+  if (campos.includes('INFRAESTRUCTURA') || campos.includes('INFRA') || idEnt.startsWith('INF')) {
+    return 'INFRAESTRUCTURA'
+  }
+  return 'CLIENTE'
+}
+
 export function getUploadsDir(): string {
   const dir = process.env.TELEOPS_UPLOADS_DIR
     ? path.resolve(process.env.TELEOPS_UPLOADS_DIR)
@@ -84,7 +185,12 @@ evidenciasRouter.get('/api/tickets/:id', requireAuth, async (req: AuthenticatedR
       sql: 'SELECT * FROM asignaciones WHERE ticket_id = ? ORDER BY fecha_registro ASC',
       args: [tk.ticket_id]
     })
-    const asignaciones = asigRes.rows as Array<Record<string, any>>
+    const asignaciones: Array<Record<string, any>> = (asigRes.rows as Array<Record<string, any>>).map(a => ({
+      ...a,
+      fecha_programada: sanearFechaYmd(a.fecha_programada),
+      hora_programada: sanearHoraHm(a.hora_programada),
+      fecha_registro: sanearFechaHoraDisplay(a.fecha_registro) || a.fecha_registro
+    }))
 
     if (user.rol === 'TECNICO') {
       const tecIdU = String(user.tecnicoId || '').trim().toUpperCase()
@@ -108,8 +214,22 @@ evidenciasRouter.get('/api/tickets/:id', requireAuth, async (req: AuthenticatedR
       sql: 'SELECT * FROM registro_cambios WHERE entidad_id = ? ORDER BY fecha DESC LIMIT 200',
       args: [tk.ticket_id]
     })
+    const cambios = (cambRes.rows as Array<Record<string, any>>).map(c => ({
+      ...c,
+      fecha: sanearFechaHoraDisplay(c.fecha) || c.fecha
+    }))
 
-    const dto: Record<string, any> = { ...tk }
+    const dto: Record<string, any> = {
+      ...tk,
+      tipo_servicio: normalizarTipoServicioDto(tk),
+      motivo_falla: tk.motivo_falla ?? tk.descripcion ?? '',
+      materiales: tk.materiales ?? '[]',
+      actividad_id: tk.actividad_id ?? '',
+      coordenadas: parsearCoordenadasDto(tk.coordenadas),
+      fecha_creacion: sanearFechaHoraDisplay(tk.fecha_creacion) || tk.fecha_creacion,
+      fecha_programada: sanearFechaYmd(tk.fecha_programada),
+      hora_programada: sanearHoraHm(tk.hora_programada)
+    }
     if (user.rol === 'BODEGA') {
       dto.telefono = ''
       dto.coordenadas = null
@@ -121,7 +241,7 @@ evidenciasRouter.get('/api/tickets/:id', requireAuth, async (req: AuthenticatedR
       ok: true,
       ticket: dto,
       asignaciones,
-      cambios: cambRes.rows
+      cambios
     })
   } catch (err: any) {
     return res.status(500).json({ ok: false, error: err.message })
@@ -157,6 +277,9 @@ evidenciasRouter.get(
       const r = await db.execute(sql)
       let eventos: Array<Record<string, any>> = (r.rows as Array<Record<string, any>>).map(row => ({
         ...row,
+        fecha_programada: sanearFechaYmd(row.fecha_programada),
+        hora_programada: sanearHoraHm(row.hora_programada),
+        fecha_registro: sanearFechaHoraDisplay(row.fecha_registro) || row.fecha_registro,
         entidad_nombre: row.ticket_entidad_nombre || row.ticket_cliente_nombre || '',
         tipo_ticket: row.ticket_tipo || '',
         estado: row.ticket_estado || '',
