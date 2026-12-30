@@ -301,7 +301,7 @@ export class GasApiAdapter implements ApiClient {
 
   // --- M5D: PARIDAD EN GAS ---
   async getTicketsPaginado(
-    params: { page?: number; limit?: number; q?: string; estado?: string; prioridad?: string; tipo?: string; zona?: string } = {}
+    params: { page?: number; limit?: number; q?: string; estado?: string; prioridad?: string; tipo?: string; zona?: string; soloActivos?: boolean } = {}
   ) {
     return this.callGas<{
       ok: boolean
@@ -324,7 +324,7 @@ export class GasApiAdapter implements ApiClient {
   }
 
   async getCatalogoPaginado(
-    entidad: 'clientes' | 'escuelas' | 'infraestructura' | 'actividades' | 'tecnicos' | 'usuarios',
+    entidad: 'clientes' | 'escuelas' | 'infraestructura' | 'actividades' | 'materiales' | 'tecnicos' | 'usuarios',
     params: { page?: number; limit?: number; q?: string; zona?: string; activo?: string } = {}
   ) {
     return this.callGas<{ ok: boolean; entidad: string; items: any[]; total: number; page: number; limit: number; totalPages: number }>(

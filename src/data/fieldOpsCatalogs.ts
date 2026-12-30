@@ -54,20 +54,6 @@ export interface EquipoRetiro {
   desc: string
 }
 
-export const DB_ENTIDADES_DESTACADAS: EntidadItem[] = [
-  { id: 'ESC-0837', dominio: 'escuela', nombre: 'I.E. Técnico Agropecuario San Isidro', muni: 'EL CARMEN DE CHUCURI', coords: '7.3421, -73.2844', tel: '+57 312 458 9201', contacto: 'Rector Pedro Gómez', estado: 'online' },
-  { id: 'ESC-1290', dominio: 'escuela', nombre: 'Escuela Rural Mixta Caño Tigre', muni: 'Yondó', coords: '7.0811, -74.1205', tel: '+57 310 994 1120', contacto: 'Profa. Carmen Ruiz', estado: 'online' },
-  { id: 'ESC-0451', dominio: 'escuela', nombre: 'Colegio Integrado Rafael Uribe', muni: 'Sabana de Torres', coords: '7.3910, -73.4981', tel: '+57 314 200 8871', contacto: 'Coord. Hernán Ortiz', estado: 'degraded' },
-  { id: 'ESC-0899', dominio: 'escuela', nombre: 'Escuela Rural El Diamante', muni: 'Rionegro', coords: '7.2812, -73.1819', tel: '+57 311 502 9911', contacto: 'Docente Manuel Plata', estado: 'offline' },
-
-  { id: 'CLI-1049', dominio: 'cliente', nombre: 'Hacienda Palma Real / PalmaTech SAS', muni: 'Puerto Wilches', coords: '7.3501, -73.9012', tel: '+57 318 443 1928', contacto: 'Ing. Mauricio Duarte', estado: 'online' },
-  { id: 'CLI-2201', dominio: 'cliente', nombre: 'Agroinsumos del Magdalena', muni: 'Barrancabermeja', coords: '7.0653, -73.8547', tel: '+57 301 228 9012', contacto: 'Dra. Liliana Vega', estado: 'online' },
-  { id: 'CLI-3104', dominio: 'cliente', nombre: 'Transportes y Carga Santander SAS', muni: 'Girón', coords: '7.0722, -73.1698', tel: '+57 316 881 2001', contacto: 'Logística Carlos Rueda', estado: 'online' },
-
-  { id: 'NOD-0012', dominio: 'infraestructura', nombre: 'Nodo Repetidora Cerro La Paz', muni: 'San Vicente de Chucurí', coords: '7.1990, -73.4110', tel: '+57 315 889 0012', contacto: 'Torrero Wilmer Solano', estado: 'online' },
-  { id: 'NOD-0005', dominio: 'infraestructura', nombre: 'Estación Base Pop Santander Central', muni: 'Bucaramanga', coords: '7.1193, -73.1227', tel: '+57 315 700 1199', contacto: 'NOC Central OCA TICS', estado: 'online' }
-]
-
 const NOMBRES_CORTOS_BD: Record<string, string> = {
   'MANTENIMIENTO CORRECTIVO ESCUELA': 'Correctivo Rural',
   'MANTENIMIENTO CORRECTIVO ESCUELA URBANA': 'Correctivo Urbano',

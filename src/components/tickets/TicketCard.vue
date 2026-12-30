@@ -271,7 +271,7 @@
 import { ref, computed } from 'vue'
 import { MapPin } from 'lucide-vue-next'
 import type { Ticket } from '@/types'
-import { obtenerBadgeEstado, normalizarPrioridad } from '@/utils/ticketDisplay'
+import { obtenerBadgeEstado, normalizarPrioridad, etiquetaCortaTipoServicio } from '@/utils/ticketDisplay'
 import { extraerCoordenadas, validarCoordenadas, type CoordenadasValidas } from '@/utils/geoCoords'
 import MiniMapaModal from '@/components/modals/MiniMapaModal.vue'
 
@@ -301,13 +301,7 @@ const glowClass = computed(() => {
 const prioInfo = computed(() => normalizarPrioridad(props.ticket.prioridad))
 const estadoBadge = computed(() => obtenerBadgeEstado(props.ticket.estado))
 
-const tipoEntidadCorto = computed(() => {
-  const t = props.ticket.tipo_servicio
-  if (t === 'INFRAESTRUCTURA' || t === 'INFRA') return 'INFRA'
-  if (t === 'ESCUELA') return 'ESCUELA'
-  if (t === 'INTERNO') return 'INTERNO'
-  return 'CLIENTE'
-})
+const tipoEntidadCorto = computed(() => etiquetaCortaTipoServicio(props.ticket.tipo_servicio))
 
 const esRetiroBodega = computed(() => {
   const proc = (props.ticket.procedimiento || '').toUpperCase()

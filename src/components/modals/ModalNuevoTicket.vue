@@ -200,7 +200,10 @@
                       v-if="dropdownAbierto"
                       class="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-xl z-50 max-h-56 overflow-y-auto custom-scrollbar p-1 text-xs"
                     >
-                      <div v-if="entidadesFiltradas.length === 0" class="p-3 text-slate-400 text-center">
+                      <div v-if="cargandoEntidades" class="p-3 text-slate-400 text-center">
+                        Cargando entidades reales...
+                      </div>
+                      <div v-else-if="entidadesFiltradas.length === 0" class="p-3 text-slate-400 text-center">
                         Sin coincidencias.
                       </div>
                       <div
@@ -243,6 +246,20 @@
                       class="text-xs font-semibold text-[#FF5E14] hover:text-[#E04E0C] px-2.5 py-1.5 rounded-lg bg-[#FF5E14]/10 hover:bg-[#FF5E14]/15 transition-colors shrink-0 cursor-pointer"
                     >
                       Cambiar
+                    </button>
+                  </div>
+
+                  <div
+                    v-if="errorEntidades"
+                    class="mt-2 px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-[11px] flex items-center justify-between gap-2"
+                  >
+                    <span>{{ errorEntidades }}</span>
+                    <button
+                      type="button"
+                      @click="cargarEntidadesReales"
+                      class="px-2 py-1 rounded-md bg-white border border-rose-200 text-rose-700 font-semibold hover:bg-rose-100 cursor-pointer shrink-0"
+                    >
+                      Reintentar
                     </button>
                   </div>
 
@@ -736,7 +753,6 @@ import { ref, reactive, computed, watch, nextTick, onMounted, onUnmounted } from
 import { api } from '@/services/api'
 import ModalClienteCrud from '@/components/modals/ModalClienteCrud.vue'
 import {
-  DB_ENTIDADES_DESTACADAS,
   ACTIVIDADES_CATALOGO,
   ACTIVIDADES_INTERNO,
   CAUSAS_LIST,
@@ -790,7 +806,9 @@ const searchInputRef = ref<HTMLInputElement | null>(null)
 const searchQuery = ref('')
 const dropdownAbierto = ref(false)
 const buscandoEntidad = ref(false)
-const entidadesCatalogo = ref<EntidadItem[]>([...DB_ENTIDADES_DESTACADAS])
+const cargandoEntidades = ref(false)
+const errorEntidades = ref('')
+const entidadesCatalogo = ref<EntidadItem[]>([])
 
 const matComboboxRef = ref<HTMLElement | null>(null)
 const materialSearchQuery = ref('')
@@ -837,7 +855,7 @@ const state = reactive({
   dominio: 'escuela' as DominioEntidad,
   modo: 'operativo' as ModoOperacion,
   prioridad: 'media' as PrioridadNivel,
-  entidadSeleccionada: DB_ENTIDADES_DESTACADAS[0] as EntidadItem | null,
+  entidadSeleccionada: null as EntidadItem | null,
   adminTask: 'ACT-0027',
   adminJustificacion: '',
   actividadId: 'ACT-0004',
@@ -951,11 +969,16 @@ function sincronizarActividadesDesdeBD(dbActividades: any[]) {
 }
 
 async function cargarEntidadesReales() {
+  cargandoEntidades.value = true
+  errorEntidades.value = ''
   try {
     const res = await api.getCatalogos()
-    if (!res?.ok || !res.catalogos) return
+    if (!res?.ok || !res.catalogos) {
+      errorEntidades.value = 'No se pudieron cargar las entidades del servidor.'
+      return
+    }
     const extra: EntidadItem[] = []
-    const seen = new Set(DB_ENTIDADES_DESTACADAS.map(e => `${e.dominio}:${e.id}`))
+    const seen = new Set<string>()
 
     const extraerNombreSede = (row: any, dominio: DominioEntidad) => {
       if (dominio === 'escuela') {
@@ -1004,9 +1027,16 @@ async function cargarEntidadesReales() {
       sincronizarActividadesDesdeBD(res.catalogos.Actividades)
     }
 
-    entidadesCatalogo.value = [...DB_ENTIDADES_DESTACADAS, ...extra]
+    entidadesCatalogo.value = extra
+    if (!state.entidadSeleccionada || !extra.some(e => e.dominio === state.dominio && e.id === state.entidadSeleccionada?.id)) {
+      state.entidadSeleccionada = extra.find(e => e.dominio === state.dominio) || null
+    }
     catalogosCargados.value = true
-  } catch (_) {}
+  } catch (err: any) {
+    errorEntidades.value = err?.message || 'Error al cargar entidades reales desde el servidor.'
+  } finally {
+    cargandoEntidades.value = false
+  }
 }
 
 watch(
@@ -1175,8 +1205,8 @@ function cambiarDominio(nuevoDominio: DominioEntidad) {
   searchQuery.value = ''
   validationWarning.value = ''
 
-  const primeraEnt = entidadesCatalogo.value.find(e => e.dominio === nuevoDominio)
-  if (primeraEnt) state.entidadSeleccionada = primeraEnt
+  const primeraEnt = entidadesCatalogo.value.find(e => e.dominio === nuevoDominio) || null
+  state.entidadSeleccionada = primeraEnt
 
   const primeraAct = actividadesDisponibles.value[0]
   if (primeraAct) {

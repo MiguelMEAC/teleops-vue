@@ -475,7 +475,7 @@ export class LocalApiAdapter implements ApiClient {
   }
 
   // --- M5D: PAGINACIÓN SERVIDOR Y MANTENIMIENTO BD ---
-  private buildQuery(params: Record<string, string | number | undefined>): string {
+  private buildQuery(params: Record<string, string | number | boolean | undefined>): string {
     const qs = new URLSearchParams()
     for (const [k, v] of Object.entries(params)) {
       if (v !== undefined && v !== '') qs.set(k, String(v))
@@ -485,8 +485,12 @@ export class LocalApiAdapter implements ApiClient {
   }
 
   async getTicketsPaginado(
-    params: { page?: number; limit?: number; q?: string; estado?: string; prioridad?: string; tipo?: string; zona?: string } = {}
+    params: { page?: number; limit?: number; q?: string; estado?: string; prioridad?: string; tipo?: string; zona?: string; soloActivos?: boolean } = {}
   ) {
+    const queryParams = {
+      ...params,
+      soloActivos: params.soloActivos ? '1' : undefined
+    }
     return this.request<{
       ok: boolean
       items: any[]
@@ -504,11 +508,11 @@ export class LocalApiAdapter implements ApiClient {
         criticaAlta: number
         porEstado?: Record<string, number>
       }
-    }>(`/tickets/paginado${this.buildQuery(params)}`)
+    }>(`/tickets/paginado${this.buildQuery(queryParams)}`)
   }
 
   async getCatalogoPaginado(
-    entidad: 'clientes' | 'escuelas' | 'infraestructura' | 'actividades' | 'tecnicos' | 'usuarios',
+    entidad: 'clientes' | 'escuelas' | 'infraestructura' | 'actividades' | 'materiales' | 'tecnicos' | 'usuarios',
     params: { page?: number; limit?: number; q?: string; zona?: string; activo?: string } = {}
   ) {
     return this.request<{ ok: boolean; entidad: string; items: any[]; total: number; page: number; limit: number; totalPages: number }>(

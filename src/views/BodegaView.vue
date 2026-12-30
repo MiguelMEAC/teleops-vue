@@ -53,8 +53,16 @@
     <!-- 2. Toolbar de Filtros y Agrupación -->
     <div class="bg-white rounded-2xl border border-slate-200/80 shadow-[0_4px_20px_-4px_rgba(15,23,42,0.04)] p-3 sm:p-4 space-y-3">
       <div class="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
-        <!-- Filtro Rápido de Fecha -->
+        <!-- Filtro Rápido de Modo / Fecha -->
         <div class="flex items-center gap-1.5 p-1 bg-slate-100/80 rounded-xl border border-slate-200/60 overflow-x-auto">
+          <button 
+            type="button" 
+            @click="cambiarModoFecha('cola')"
+            class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap cursor-pointer"
+            :class="modoFecha === 'cola' ? 'bg-white text-brand-orange shadow-2xs border border-orange-200' : 'text-slate-600 hover:text-slate-900'"
+          >
+            En Cola
+          </button>
           <button 
             type="button" 
             @click="cambiarModoFecha('hoy')"
@@ -78,6 +86,14 @@
             :class="modoFecha === 'rango' ? 'bg-white text-brand-orange shadow-2xs border border-orange-200' : 'text-slate-600 hover:text-slate-900'"
           >
             Rango Personalizado
+          </button>
+          <button 
+            type="button" 
+            @click="cambiarModoFecha('historial')"
+            class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap cursor-pointer"
+            :class="modoFecha === 'historial' ? 'bg-white text-brand-orange shadow-2xs border border-orange-200' : 'text-slate-600 hover:text-slate-900'"
+          >
+            Historial
           </button>
         </div>
 
@@ -132,12 +148,14 @@
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
       <div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs">
         <div class="flex items-center justify-between">
-          <span class="text-xs font-semibold text-slate-500">Tickets Programados</span>
+          <span class="text-xs font-semibold text-slate-500">
+            {{ modoFecha === 'cola' ? 'Tickets en Cola' : modoFecha === 'historial' ? 'Tickets Cerrados' : 'Tickets Programados' }}
+          </span>
           <Calendar class="w-5 h-5 text-slate-400" />
         </div>
         <div class="mt-2 flex items-baseline gap-2">
           <span class="text-2xl font-bold text-slate-800 font-mono">{{ kpis.totalTickets }}</span>
-          <span class="text-[11px] font-medium text-slate-400">{{ fechaFiltroBadge }}</span>
+          <span class="text-[11px] font-medium text-slate-400">{{ fechaFiltroTexto }}</span>
         </div>
       </div>
 
@@ -147,7 +165,7 @@
           <Users class="w-5 h-5 text-brand-orange" />
         </div>
         <div class="mt-2 flex items-baseline gap-2">
-          <span class="text-2xl font-bold text-brand-orange font-mono">{{ kpis.totalTecnicos }}</span>
+          <span class="text-2xl font-bold text-brand-orange font-mono">{{ kpis.cuadrillas ?? kpis.totalTecnicos }}</span>
           <span class="text-[11px] font-medium text-slate-400">cuadrillas asignadas</span>
         </div>
       </div>
@@ -159,8 +177,33 @@
         </div>
         <div class="mt-2 flex items-baseline gap-2 flex-wrap">
           <span class="text-2xl font-bold text-emerald-700 font-mono">{{ kpis.totalEquiposUnd ?? kpis.totalUnidades }}</span>
-          <span class="text-[11px] font-medium text-slate-400">equipos requeridos</span>
-          <span v-if="kpis.totalMetrosCable > 0" class="text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-md font-mono">+ {{ kpis.totalMetrosCable }} MTS cable</span>
+          <span class="text-[11px] font-medium text-slate-400">UND requeridas</span>
+          <span v-if="(kpis.cableadoMts ?? kpis.totalMetrosCable) > 0" class="text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-md font-mono">+ {{ kpis.cableadoMts ?? kpis.totalMetrosCable }} MTS cable</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3B. Consolidado Global de Picking -->
+    <div v-if="!cargando && consolidadoPickingFiltrado.length > 0" class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs space-y-2.5">
+      <div class="flex items-center justify-between">
+        <h2 class="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+          <CheckSquare class="w-4 h-4 text-brand-orange" />
+          <span>Consolidado Global de Picking ({{ consolidadoPickingFiltrado.length }} SKUs)</span>
+        </h2>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+        <div
+          v-for="item in consolidadoPickingFiltrado"
+          :key="`${item.nombre}||${item.unidad}`"
+          class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/80"
+        >
+          <div class="min-w-0">
+            <p class="text-xs font-semibold text-slate-800 truncate" :title="item.nombre">{{ item.nombre }}</p>
+            <p v-if="item.familia" class="text-[10px] text-slate-400 truncate">{{ item.familia }}</p>
+          </div>
+          <span class="font-mono text-xs font-bold text-orange-800 bg-orange-100/80 px-2 py-0.5 rounded-md shrink-0">
+            {{ item.cantidad }} {{ item.unidad }}
+          </span>
         </div>
       </div>
     </div>
@@ -265,6 +308,7 @@
                   <div class="flex items-center gap-2">
                     <span class="text-xs text-slate-500 font-mono">{{ t.fecha_programada }} {{ t.hora_programada }}</span>
                     <button 
+                      v-if="!['Cerrado', 'Cancelado'].includes(t.estado)"
                       type="button" 
                       @click="abrirReporteFalta(t)"
                       class="h-7 px-2.5 rounded-lg text-[11px] font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 flex items-center gap-1 transition-all"
@@ -323,6 +367,7 @@
           <div class="flex items-center gap-2">
             <span class="text-xs text-slate-500 font-mono">{{ t.fecha_programada }} {{ t.hora_programada }}</span>
             <button 
+              v-if="!['Cerrado', 'Cancelado'].includes(t.estado)"
               type="button" 
               @click="abrirReporteFalta(t)"
               class="h-8 px-3 rounded-xl text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 flex items-center gap-1.5 transition-all cursor-pointer"
@@ -541,7 +586,7 @@ import {
 
 const teleopsStore = useTeleOpsStore()
 const cargando = ref(false)
-const modoFecha = ref('manana')
+const modoFecha = ref<'cola' | 'hoy' | 'manana' | 'rango' | 'historial'>('cola')
 const fechaInicio = ref('')
 const fechaFin = ref('')
 const agrupacion = ref<'tecnico' | 'ticket'>('tecnico')
@@ -549,15 +594,35 @@ const busqueda = ref('')
 const alertasDespacho = ref(true)
 
 const kpis = ref({
+  ticketsEnCola: 0,
   totalTickets: 0,
+  cuadrillas: 0,
   totalTecnicos: 0,
   totalUnidades: 0,
   totalEquiposUnd: 0,
+  cableadoMts: 0,
   totalMetrosCable: 0,
 })
 
-const fechaFiltroBadge = ref('2026-11-18')
+const fechaFiltroBadge = ref('')
 const despachos = ref<any[]>([])
+const consolidadoPicking = ref<Array<{ nombre: string; unidad: string; cantidad: number; familia?: string }>>([])
+
+const fechaFiltroTexto = computed(() => {
+  if (fechaFiltroBadge.value) return fechaFiltroBadge.value
+  if (modoFecha.value === 'cola') return 'En cola activa'
+  if (modoFecha.value === 'historial') return 'Historial cerrado'
+  return ''
+})
+
+const consolidadoPickingFiltrado = computed(() => {
+  if (!busqueda.value) return consolidadoPicking.value
+  const q = busqueda.value.toLowerCase().trim()
+  return consolidadoPicking.value.filter(i =>
+    String(i.nombre || '').toLowerCase().includes(q) ||
+    String(i.familia || '').toLowerCase().includes(q)
+  )
+})
 
 const ticketParaReporte = ref<any>(null)
 const motivoFalta = ref('')
@@ -597,15 +662,15 @@ const gruposPorTecnico = computed(() => {
       const nom = m.nombre || 'Material'
       const und = String(m.unidad || 'UND').toUpperCase()
       const cant = Number(m.cantidad) || 0
-      const mk = nom.toLowerCase()
+      const mk = `${nom.toLowerCase()}||${und}`
       if (!grupos[k].materialesConsolidados[mk]) {
         grupos[k].materialesConsolidados[mk] = { nombre: nom, unidad: und, cantidad: 0 }
       }
       grupos[k].materialesConsolidados[mk].cantidad += cant
       grupos[k].totalCant += cant
-      if (und === 'MTS' || und === 'METROS' || und === 'M' || /cable|fibra/i.test(nom)) {
+      if (und === 'MTS' || und === 'METROS' || und === 'M') {
         grupos[k].totalMetrosCable += cant
-      } else {
+      } else if (!m.es_retiro) {
         grupos[k].totalEquiposUnd += cant
       }
     })
@@ -617,18 +682,21 @@ const gruposPorTecnico = computed(() => {
   }))
 })
 
-function cambiarModoFecha(modo: string) {
+function cambiarModoFecha(modo: 'cola' | 'hoy' | 'manana' | 'rango' | 'historial') {
   modoFecha.value = modo
+  despachos.value = []
+  consolidadoPicking.value = []
   cargarDespachos()
 }
 
 async function cargarDespachos() {
-  if (modoFecha.value === 'manana') {
+  if (modoFecha.value === 'cola') {
     const swr = teleopsStore.getDomain<any>('bodega')
     if (swr?.exito && Array.isArray(swr.despachos) && despachos.value.length === 0) {
       despachos.value = swr.despachos
-      kpis.value = swr.kpis || { totalTickets: 0, totalTecnicos: 0, totalUnidades: 0, totalEquiposUnd: 0, totalMetrosCable: 0 }
-      fechaFiltroBadge.value = swr.fecha_filtro_inicio || fechaFiltroBadge.value
+      consolidadoPicking.value = swr.consolidadoPicking || []
+      kpis.value = swr.kpis || kpis.value
+      fechaFiltroBadge.value = swr.fecha_filtro_inicio || ''
     }
   }
   cargando.value = despachos.value.length === 0
@@ -640,9 +708,19 @@ async function cargarDespachos() {
     })
     if (data?.exito || Array.isArray(data?.despachos)) {
       despachos.value = data.despachos || []
-      kpis.value = data.kpis || { totalTickets: 0, totalTecnicos: 0, totalUnidades: 0, totalEquiposUnd: 0, totalMetrosCable: 0 }
-      fechaFiltroBadge.value = data.fecha_filtro_inicio
-      if (modoFecha.value === 'manana') teleopsStore.setDomain('bodega', data, true)
+      consolidadoPicking.value = data.consolidadoPicking || []
+      kpis.value = data.kpis || {
+        ticketsEnCola: 0,
+        totalTickets: 0,
+        cuadrillas: 0,
+        totalTecnicos: 0,
+        totalUnidades: 0,
+        totalEquiposUnd: 0,
+        cableadoMts: 0,
+        totalMetrosCable: 0,
+      }
+      fechaFiltroBadge.value = data.fecha_filtro_inicio || ''
+      if (modoFecha.value === 'cola') teleopsStore.setDomain('bodega', data, true)
     }
   } catch (err) {
     console.error('Error cargando bodega:', err)

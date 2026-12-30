@@ -175,3 +175,23 @@ export function obtenerPasoStepper(estado?: string | null): PasoStepperInfo {
   }
   return { paso: 2, etapa: 'En Gestión', estadoLegible, esAlerta: true, esCancelado: false, esFinal: false }
 }
+
+export type TipoServicioCanonico = 'CLIENTE' | 'ESCUELA' | 'INFRAESTRUCTURA' | 'INTERNO'
+
+export function normalizarTipoServicio(tipo?: string | null): TipoServicioCanonico | '' {
+  const t = String(tipo || '').trim().toUpperCase()
+  if (!t) return ''
+  if (t === 'INFRA' || t === 'INFRAESTRUCTURA') return 'INFRAESTRUCTURA'
+  if (t === 'ESCUELA') return 'ESCUELA'
+  if (t === 'INTERNO') return 'INTERNO'
+  if (t === 'CLIENTE') return 'CLIENTE'
+  return ''
+}
+
+export function etiquetaCortaTipoServicio(tipo?: string | null): 'CLIENTE' | 'ESCUELA' | 'INFRA' | 'INTERNO' {
+  const norm = normalizarTipoServicio(tipo)
+  if (norm === 'INFRAESTRUCTURA') return 'INFRA'
+  if (norm === 'ESCUELA') return 'ESCUELA'
+  if (norm === 'INTERNO') return 'INTERNO'
+  return 'CLIENTE'
+}

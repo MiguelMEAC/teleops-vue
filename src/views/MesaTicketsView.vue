@@ -457,7 +457,7 @@
                 >
                   {{ t.numero_ticket }}
                 </button>
-                <span class="block font-data-mono text-[10px] text-slate-400 uppercase">{{ t.tipo_servicio }}</span>
+                <span class="block font-data-mono text-[10px] text-slate-400 uppercase">{{ etiquetaCortaTipoServicio(t.tipo_servicio) }}</span>
               </td>
               <td class="py-2.5 px-2.5 max-w-[260px]">
                 <div class="font-semibold text-slate-800 truncate">{{ t.cliente_nombre }}</div>
@@ -696,7 +696,7 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useNavigationStore } from '@/stores/navigation'
 import { useTeleOpsStore } from '@/stores/teleopsStore'
-import { formatearEstadoLegible, normalizarPrioridad, obtenerBadgeEstado } from '@/utils/ticketDisplay'
+import { formatearEstadoLegible, normalizarPrioridad, obtenerBadgeEstado, normalizarTipoServicio, etiquetaCortaTipoServicio } from '@/utils/ticketDisplay'
 import { api } from '@/services/api'
 import type { Ticket } from '@/types'
 import TicketCard from '@/components/tickets/TicketCard.vue'
@@ -798,6 +798,7 @@ interface TicketsPaginadoParams {
   prioridad?: string
   tipo?: string
   zona?: string
+  soloActivos?: boolean
 }
 
 interface TicketsPaginadoResponse {
@@ -1006,7 +1007,7 @@ const ticketsFiltrados = computed(() => {
       if (filtroPrioridad.value && normalizarPrioridad(t.prioridad).clave !== normalizarPrioridad(filtroPrioridad.value).clave) {
         return false
       }
-      if (filtroTipo.value && String(t.tipo_servicio || '').toUpperCase() !== filtroTipo.value.toUpperCase()) {
+      if (filtroTipo.value && normalizarTipoServicio(t.tipo_servicio) !== normalizarTipoServicio(filtroTipo.value)) {
         return false
       }
       if (filtroZona.value.trim() && !String(t.zona || '').toLowerCase().includes(filtroZona.value.trim().toLowerCase())) {
@@ -1018,7 +1019,10 @@ const ticketsFiltrados = computed(() => {
 
     // Filtro por pestaña / KPI
     if (filtroActivo.value === 'todos') {
-      return usandoPaginacionServidor.value ? true : esTicketActivo(t)
+      if (filtroEstado.value && ['CERRADO', 'CANCELADO'].includes(normalizarEstadoClave(filtroEstado.value))) {
+        return true
+      }
+      return esTicketActivo(t)
     }
     if (filtroActivo.value === 'criticos') return esTicketCriticoOAlto(t)
     if (filtroActivo.value === 'asignar') return ['Creado', 'Pendiente', 'PENDIENTE_REPROGRAMACION', 'POSPONER', 'EN_ESPERA'].includes(t.estado) || esTicketPendienteEspera(t) || normalizarEstadoClave(t.estado) === 'CREADO'
@@ -1372,14 +1376,19 @@ async function cargarTickets() {
     }).getTicketsPaginado
 
     if (typeof fnPaginado === 'function') {
+      const excluirFinalizados =
+        filtroActivo.value === 'todos' &&
+        !['CERRADO', 'CANCELADO'].includes(normalizarEstadoClave(filtroEstado.value || ''))
+
       const params: TicketsPaginadoParams = {
         page: paginaActual.value,
         limit: limitePagina.value,
         q: busquedaDebounced.value.trim() || undefined,
         estado: resolverEstadoParaServidor(),
         prioridad: filtroPrioridad.value || undefined,
-        tipo: filtroTipo.value || undefined,
-        zona: zonaDebounced.value.trim() || undefined
+        tipo: normalizarTipoServicio(filtroTipo.value) || filtroTipo.value || undefined,
+        zona: zonaDebounced.value.trim() || undefined,
+        soloActivos: excluirFinalizados ? true : undefined
       }
 
       try {

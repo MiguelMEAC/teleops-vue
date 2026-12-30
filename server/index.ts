@@ -1121,170 +1121,468 @@ app.get('/api/tecnicos', async (req, res) => {
   }
 })
 
-// 3. Bodega Despachos
+// 3. Bodega Despachos (100% SQLite real — paridad con Modulo_Bodega.gs)
+function sanearFechaBodega(raw: unknown): string {
+  if (!raw) return ''
+  const str = String(raw).trim()
+  if (!str || str.includes('1899-12-30')) return ''
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}.*(Z|[+-]\d{2}:?\d{2})$/i.test(str)) {
+    const dIso = new Date(str)
+    if (!Number.isNaN(dIso.getTime())) {
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Bogota',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+      }).format(dIso)
+      if (Number(parts.slice(0, 4)) <= 1900) return ''
+      return parts
+    }
+  }
+  const m = str.match(/^(\d{4}-\d{2}-\d{2})/)
+  if (m) return Number(m[1].slice(0, 4)) <= 1900 ? '' : m[1]
+  const mDmy = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/)
+  if (mDmy) {
+    const yyyy = Number(mDmy[3])
+    if (yyyy <= 1900) return ''
+    return `${yyyy}-${mDmy[2].padStart(2, '0')}-${mDmy[1].padStart(2, '0')}`
+  }
+  return ''
+}
+
+function sanearHoraBodega(raw: unknown): string {
+  if (!raw) return ''
+  let str = String(raw).trim()
+  if (!str) return ''
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}.*(Z|[+-]\d{2}:?\d{2})$/i.test(str)) {
+    const dIso = new Date(str)
+    if (!Number.isNaN(dIso.getTime())) {
+      return new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'America/Bogota',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false
+      }).format(dIso)
+    }
+  }
+  str = str.replace(/1899-12-30[ T]?/g, '').trim()
+  const mRange = str.match(/(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})/)
+  if (mRange) return `${mRange[1]} - ${mRange[2]}`
+  const m = str.match(/(\d{1,2}:\d{2})/)
+  return m ? m[1] : str
+}
+
+function canonUnidadBodega(unidadRaw: unknown, nombreRaw: unknown): string {
+  const rawOrig = String(unidadRaw || '').toUpperCase().trim()
+  const raw = rawOrig || (/cable|fibra/i.test(String(nombreRaw || '')) ? 'MTS' : 'UND')
+  if (raw === 'M' || raw === 'MT' || raw === 'METROS' || raw === 'METRO') return 'MTS'
+  if (['U', 'UN', 'UNID', 'UNIDAD', 'UNIDADES', 'UND.'].includes(raw)) return 'UND'
+  if (raw === 'KITS' || raw === 'JUEGO') return 'KIT'
+  return raw || 'UND'
+}
+
+function parseMaterialesTicket(rawMat: unknown, procRaw: unknown): any[] {
+  if (rawMat) {
+    try {
+      const parsed = typeof rawMat === 'string' ? JSON.parse(rawMat) : rawMat
+      if (Array.isArray(parsed)) return parsed
+    } catch {}
+  }
+  const proc = String(procRaw || '')
+  const matMatch = proc.match(/Materiales:\s*([^|]+)/i)
+  if (!matMatch) return []
+  return matMatch[1]
+    .split(',')
+    .map(s => s.trim())
+    .filter(Boolean)
+    .map(item => {
+      const qtyMatch = item.match(/^(.*?)\s+x(\d+(?:\.\d+)?)$/i)
+      return qtyMatch
+        ? { nombre: qtyMatch[1].trim(), cantidad: Number(qtyMatch[2]), unidad: '' }
+        : { nombre: item, cantidad: 1, unidad: '' }
+    })
+}
+
+async function consultarDespachosBodegaLocal(params: {
+  modo?: string
+  fechaInicio?: string
+  fechaFin?: string
+  fecha?: string
+  agrupacion?: string
+}) {
+  const strHoy = hoyBogotaYmd()
+  const strManana = new Date(new Date(`${strHoy}T12:00:00Z`).getTime() + 86400000).toISOString().slice(0, 10)
+  const esYmd = (s: unknown) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || '').trim())
+
+  const modo = String(params.modo || 'manana').toLowerCase().trim()
+  let fInicio = strManana
+  let fFin = strManana
+
+  if (modo === 'hoy') {
+    fInicio = strHoy
+    fFin = strHoy
+  } else if (modo === 'manana') {
+    fInicio = strManana
+    fFin = strManana
+  } else if (modo === 'rango' || modo === 'historial') {
+    fInicio = esYmd(params.fechaInicio) ? String(params.fechaInicio).trim() : (modo === 'historial' ? '' : '2020-01-01')
+    fFin = esYmd(params.fechaFin) ? String(params.fechaFin).trim() : (modo === 'historial' ? '' : strHoy)
+  } else if (modo === 'cola' || modo === 'todos') {
+    fInicio = ''
+    fFin = ''
+  } else if (esYmd(params.fechaInicio) || esYmd(params.fecha)) {
+    const f = String(params.fechaInicio || params.fecha).trim()
+    fInicio = f
+    fFin = esYmd(params.fechaFin) ? String(params.fechaFin).trim() : f
+  }
+
+  const [ticketsRes, asigRes, tecRes, matRes] = await Promise.all([
+    db.execute('SELECT * FROM tickets ORDER BY rowid DESC'),
+    db.execute('SELECT * FROM asignaciones ORDER BY fecha_registro ASC, rowid ASC'),
+    db.execute('SELECT tecnico_id, nombre, cuadrilla FROM tecnicos'),
+    db.execute('SELECT material_id, codigo_item, nombre, categoria, unidad, stock_actual, tecnologia FROM bodega_materiales')
+  ])
+
+  const tecnicosById = new Map<string, any>()
+  const tecnicosByNom = new Map<string, any>()
+  for (const tc of tecRes.rows as any[]) {
+    if (tc.tecnico_id) tecnicosById.set(String(tc.tecnico_id).trim().toUpperCase(), tc)
+    if (tc.nombre) tecnicosByNom.set(String(tc.nombre).trim().toUpperCase(), tc)
+  }
+
+  const matById = new Map<string, any>()
+  const matByNom = new Map<string, any>()
+  for (const m of matRes.rows as any[]) {
+    const mid = m.material_id || m.codigo_item
+    if (mid) matById.set(String(mid).trim().toUpperCase(), m)
+    if (m.nombre) matByNom.set(String(m.nombre).trim().toLowerCase(), m)
+  }
+
+  const ultimaAsigPorTicket = new Map<string, any>()
+  const ultimaTsPorTicket = new Map<string, number>()
+  const eventosSinAsig = new Set(['EVIDENCIAS_REEMPLAZADAS', 'CAMBIO_ESTADO_ADMIN', 'CANCELACION_ADMIN', 'SUBSANACION_EVIDENCIAS'])
+  for (const a of asigRes.rows as any[]) {
+    if (!a?.ticket_id) continue
+    const tid = String(a.ticket_id).trim()
+    const fA = sanearFechaBodega(a.fecha_programada)
+    const hA = sanearHoraBodega(a.hora_programada)
+    const evtA = String(a.evento || '').trim()
+    if (eventosSinAsig.has(evtA.toUpperCase()) && !fA && !String(a.tecnico_id || '').trim()) continue
+    const rawTs = String(a.fecha_registro || '').trim()
+    const tsA = rawTs ? (new Date(rawTs.includes('T') ? rawTs : `${rawTs.replace(' ', 'T')}-05:00`).getTime() || 0) : 0
+    const prev = ultimaAsigPorTicket.get(tid)
+    const prevTs = ultimaTsPorTicket.get(tid)
+    const esMismoLote =
+      prev &&
+      prevTs !== undefined &&
+      Math.abs(tsA - prevTs) <= 2000 &&
+      evtA === String(prev.evento || '') &&
+      fA === prev.fecha_programada &&
+      hA === prev.hora_programada
+
+    if (prevTs === undefined || (!esMismoLote && tsA >= prevTs)) {
+      ultimaTsPorTicket.set(tid, tsA)
+      const tecnicosNom = a.tecnico_nombre ? String(a.tecnico_nombre).split(',').map((s: string) => s.trim()).filter(Boolean) : []
+      const tecnicosId = a.tecnico_id ? String(a.tecnico_id).split(/[,;\s]+/).map((s: string) => s.trim()).filter(Boolean) : []
+      ultimaAsigPorTicket.set(tid, {
+        evento: evtA,
+        fecha_programada: fA,
+        hora_programada: hA,
+        tecnicosNom,
+        tecnicosId,
+        tecnico_nombre: tecnicosNom.join(', '),
+        tecnico_id: tecnicosId.join(', ')
+      })
+    } else if (esMismoLote && prev) {
+      if (a.tecnico_nombre) {
+        for (const n of String(a.tecnico_nombre).split(',').map((s: string) => s.trim()).filter(Boolean)) {
+          if (!prev.tecnicosNom.includes(n)) prev.tecnicosNom.push(n)
+        }
+      }
+      if (a.tecnico_id) {
+        for (const id of String(a.tecnico_id).split(/[,;\s]+/).map((s: string) => s.trim()).filter(Boolean)) {
+          if (!prev.tecnicosId.includes(id)) prev.tecnicosId.push(id)
+        }
+      }
+      prev.tecnico_nombre = prev.tecnicosNom.join(', ')
+      prev.tecnico_id = prev.tecnicosId.join(', ')
+    }
+  }
+
+  const despachos: any[] = []
+  let totalEnCola = 0
+
+  for (const t of ticketsRes.rows as any[]) {
+    if (!t?.ticket_id) continue
+    const tid = String(t.ticket_id).trim()
+    const asig = ultimaAsigPorTicket.get(tid)
+
+    let listaMateriales = parseMaterialesTicket(t.materiales, t.procedimiento)
+    const actNom = String(t.actividad_nombre || t.actividad || 'Actividad Técnica')
+    const desc = String(t.descripcion || t.procedimiento || '')
+    const actUpper = actNom.toUpperCase()
+    const descUpper = desc.toUpperCase()
+
+    const esRetiro =
+      descUpper.includes('RETIRO BODEGA') ||
+      actUpper.includes('DESINSTAL') ||
+      listaMateriales.some((m: any) => m && (m.es_retiro || m.id === 'RETIRO-BODEGA' || String(m.unidad || '').toUpperCase() === 'RETIRO'))
+
+    const est = String(t.estado || '').trim()
+    const estUpper = est.toUpperCase()
+    const tieneFaltaMaterial =
+      estUpper === 'PENDIENTE_REPROGRAMACION' ||
+      (asig && String(asig.evento || '').toUpperCase() === 'FALTA_MATERIAL')
+
+    const fProgRaw = (asig && asig.fecha_programada) || t.fecha_programada
+    const fProg = sanearFechaBodega(fProgRaw) || (esRetiro ? (fInicio || strHoy) : '')
+
+    if ((listaMateriales.length > 0 || esRetiro || tieneFaltaMaterial) && !['CERRADO', 'CANCELADO'].includes(estUpper)) {
+      totalEnCola++
+    }
+
+    if (modo === 'cola' || modo === 'todos') {
+      if (['CERRADO', 'CANCELADO'].includes(estUpper)) continue
+      if (listaMateriales.length === 0 && !esRetiro && !tieneFaltaMaterial) continue
+    } else if (modo === 'historial') {
+      if (estUpper !== 'CERRADO') continue
+      if (listaMateriales.length === 0 && !esRetiro) continue
+      if (fInicio || fFin) {
+        const fCheck = fProg || sanearFechaBodega(t.fecha_actualizacion) || sanearFechaBodega(t.fecha_creacion)
+        if (!fCheck || (fInicio && fCheck < fInicio) || (fFin && fCheck > fFin)) continue
+      }
+    } else if (modo === 'rango') {
+      if (estUpper === 'CANCELADO') continue
+      const fCheck = fProg || sanearFechaBodega(t.fecha_creacion)
+      if (fInicio && (!fCheck || fCheck < fInicio || fCheck > fFin)) continue
+    } else {
+      if (!fProg) continue
+      if (!esRetiro && (fProg < fInicio || fProg > fFin)) continue
+      if (esRetiro && fProgRaw && (fProg < fInicio || fProg > fFin)) continue
+      if (estUpper !== 'PROGRAMADO' && !(esRetiro && ['CREADO', 'PENDIENTE'].includes(estUpper))) continue
+    }
+
+    if (esRetiro && listaMateriales.length === 0) {
+      listaMateriales = [{ id: 'RETIRO-BODEGA', nombre: 'RETIRO EN SITIO: Materiales / equipos por recibir en Bodega', cantidad: 1, unidad: 'RETIRO', es_retiro: true }]
+    }
+
+    if (listaMateriales.length === 0 && !tieneFaltaMaterial) continue
+
+    const materialesEnriquecidos = listaMateriales.map((m: any) => {
+      const mid = m.id ? String(m.id).trim().toUpperCase() : ''
+      const mnom = m.nombre ? String(m.nombre).trim().toLowerCase() : ''
+      const cat = matById.get(mid) || matByNom.get(mnom)
+      const unidad = canonUnidadBodega(m.unidad || cat?.unidad, m.nombre || cat?.nombre)
+      const familia = String(m.familia || cat?.categoria || cat?.tecnologia || 'General').trim()
+      return {
+        id: String(m.id || cat?.material_id || ''),
+        nombre: String(m.nombre || cat?.nombre || 'Material'),
+        cantidad: Number(m.cantidad ?? 1) || 0,
+        unidad,
+        familia,
+        stock_disponible: Number(cat?.stock_actual ?? 0),
+        es_retiro: !!(m.es_retiro || mid === 'RETIRO-BODEGA' || unidad === 'RETIRO')
+      }
+    })
+
+    const rawTecId = String((asig && asig.tecnico_id) || t.tecnico_id || '').trim()
+    const rawTecNom = String((asig && asig.tecnico_nombre) || t.tecnico_nombre || '').trim()
+    const firstTecId = rawTecId.split(/[,;\s]+/).filter(Boolean)[0]?.toUpperCase() || ''
+    const tecMeta = (firstTecId && tecnicosById.get(firstTecId)) || (rawTecNom && tecnicosByNom.get(rawTecNom.toUpperCase()))
+    const tecNom = rawTecNom || tecMeta?.nombre || (esRetiro ? 'PENDIENTE ASIGNAR CUADRILLA' : 'Sin asignar')
+    const tecId = rawTecId || tecMeta?.tecnico_id || ''
+    const hProg = sanearHoraBodega((asig && asig.hora_programada) || t.hora_programada) || (esRetiro ? 'Por agendar' : '')
+    const entidadNombre = String(t.entidad_nombre || t.cliente_nombre || 'ENTIDAD')
+
+    despachos.push({
+      ticket_id: tid,
+      codigo: String(t.numero_ticket || tid),
+      estado: est,
+      es_retiro: esRetiro,
+      entidad_id: String(t.entidad_id || t.cliente_id || ''),
+      entidad_nombre: entidadNombre,
+      cliente_nombre: entidadNombre,
+      tipo_entidad: String(t.tipo_entidad || ''),
+      tipo_ticket: String(t.tipo_ticket || t.tipo_servicio || ''),
+      prioridad: String(t.prioridad || 'Media'),
+      zona: String(t.zona || ''),
+      municipio: String(t.municipio || ''),
+      fecha_creacion: String(t.fecha_creacion || ''),
+      actividad_nombre: actNom,
+      descripcion: desc,
+      proposito: actNom + (desc ? ` — ${desc}` : ''),
+      fecha_programada: fProg,
+      hora_programada: hProg,
+      tecnico_id: tecId,
+      tecnico_nombre: tecNom,
+      cuadrilla: String(tecMeta?.cuadrilla || ''),
+      materiales: materialesEnriquecidos,
+      cantidad_total_materiales: materialesEnriquecidos.reduce((sum: number, item: any) => sum + (Number(item.cantidad) || 0), 0)
+    })
+  }
+
+  let totalEquiposUnd = 0
+  let totalMetrosCable = 0
+  const setTecnicos = new Set<string>()
+  const pickingMap = new Map<string, { nombre: string; unidad: string; cantidad: number; familia: string }>()
+  const gruposTecnicoMap = new Map<string, any>()
+
+  for (const d of despachos) {
+    if (d.tecnico_id) {
+      for (const id of String(d.tecnico_id).split(/[,;\s]+/).map((s: string) => s.trim()).filter(Boolean)) {
+        setTecnicos.add(id.toUpperCase())
+      }
+    } else if (d.tecnico_nombre && d.tecnico_nombre !== 'Sin asignar' && d.tecnico_nombre !== 'PENDIENTE ASIGNAR CUADRILLA') {
+      for (const n of String(d.tecnico_nombre).split(',').map((s: string) => s.trim()).filter(Boolean)) {
+        setTecnicos.add(n.toUpperCase())
+      }
+    }
+
+    const gKey = d.tecnico_nombre || 'Sin asignar'
+    if (!gruposTecnicoMap.has(gKey)) {
+      gruposTecnicoMap.set(gKey, {
+        tecnicoId: d.tecnico_id || '',
+        tecnicoNombre: gKey,
+        cuadrilla: d.cuadrilla || '',
+        totalMateriales: 0,
+        ticketsCount: 0,
+        itemsMap: new Map<string, any>()
+      })
+    }
+    const gTec = gruposTecnicoMap.get(gKey)
+    gTec.ticketsCount++
+
+    for (const m of d.materiales || []) {
+      if (m.es_retiro) continue
+      const cant = Number(m.cantidad) || 0
+      const und = String(m.unidad || 'UND').toUpperCase().trim()
+      if (und === 'MTS') {
+        totalMetrosCable += cant
+      } else {
+        totalEquiposUnd += cant
+      }
+
+      const normNom = String(m.nombre || 'Material').replace(/\s+/g, ' ').trim()
+      const pkKey = `${normNom.toUpperCase()}||${und}`
+      const existingPk = pickingMap.get(pkKey)
+      if (existingPk) {
+        existingPk.cantidad += cant
+      } else {
+        pickingMap.set(pkKey, {
+          nombre: String(m.nombre || normNom),
+          unidad: und,
+          cantidad: cant,
+          familia: String(m.familia || 'General')
+        })
+      }
+
+      gTec.totalMateriales += cant
+      const existingTecItem = gTec.itemsMap.get(pkKey)
+      if (existingTecItem) {
+        existingTecItem.cantidadRequerida += cant
+      } else {
+        gTec.itemsMap.set(pkKey, {
+          codigo: m.id || '',
+          nombre: m.nombre,
+          unidad: und,
+          familia: m.familia || 'General',
+          cantidadRequerida: cant,
+          stockDisponible: Number(m.stock_disponible || 0)
+        })
+      }
+    }
+  }
+
+  const consolidadoPicking = Array.from(pickingMap.values()).sort(
+    (a, b) => b.cantidad - a.cantidad || a.nombre.localeCompare(b.nombre)
+  )
+
+  const porTecnico = Array.from(gruposTecnicoMap.values()).map(g => ({
+    tecnicoId: g.tecnicoId,
+    tecnicoNombre: g.tecnicoNombre,
+    cuadrilla: g.cuadrilla,
+    totalMateriales: g.totalMateriales,
+    ticketsCount: g.ticketsCount,
+    items: Array.from(g.itemsMap.values())
+  }))
+
+  const porTicket = despachos.map(d => ({
+    ticketId: d.ticket_id,
+    numeroTicket: d.codigo,
+    cliente: d.cliente_nombre,
+    tecnicoNombre: d.tecnico_nombre,
+    estado: d.estado,
+    fechaProgramada: d.fecha_programada,
+    items: (d.materiales || []).map((m: any) => ({
+      codigo: m.id || '',
+      nombre: m.nombre,
+      unidad: m.unidad,
+      cantidadRequerida: Number(m.cantidad) || 0
+    }))
+  }))
+
+  return {
+    exito: true,
+    ok: true,
+    modo,
+    modoVista: modo,
+    agrupacion: String(params.agrupacion || 'tecnico'),
+    fecha_filtro_inicio: fInicio,
+    fecha_filtro_fin: fFin,
+    fechaFiltro: fInicio || (modo === 'cola' ? 'En Cola' : strHoy),
+    kpis: {
+      ticketsEnCola: totalEnCola,
+      ticketsProgramados: despachos.length,
+      totalTickets: despachos.length,
+      cuadrillas: setTecnicos.size,
+      tecnicosConDespacho: setTecnicos.size,
+      totalTecnicos: setTecnicos.size,
+      totalUnidades: totalEquiposUnd,
+      totalEquiposUnd,
+      totalUnidadesMaterial: totalEquiposUnd,
+      cableadoMts: totalMetrosCable,
+      totalMetrosCable
+    },
+    total_despachos: despachos.length,
+    total_con_materiales: despachos.length,
+    total_en_cola: totalEnCola,
+    total_unidades: totalEquiposUnd,
+    total_metros: totalMetrosCable,
+    total_tecnicos: setTecnicos.size,
+    consolidadoPicking,
+    despachos,
+    porTecnico,
+    porTicket
+  }
+}
+
 app.get('/api/bodega/despachos', async (req, res) => {
   try {
-    const modo = (req.query.modo as string) || 'manana'
-    let fInicio = req.query.fechaInicio as string
-    let fFin = req.query.fechaFin as string
-
-    const hoy = new Date()
-    const manana = new Date(hoy.getTime() + 86400000)
-    const strHoy = hoy.toISOString().split('T')[0]
-    const strManana = manana.toISOString().split('T')[0]
-
-    if (modo === 'hoy') {
-      fInicio = strHoy
-      fFin = strHoy
-    } else if (modo === 'manana') {
-      fInicio = strManana
-      fFin = strManana
-    } else if (!fInicio) {
-      fInicio = strManana
-      fFin = strManana
-    }
-
-    const ticketsRes = await db.execute({
-      sql: `SELECT * FROM tickets 
-            WHERE (
-              (fecha_programada >= ? AND fecha_programada <= ? AND (estado = 'Programado' OR estado = 'PENDIENTE_REPROGRAMACION'))
-              OR ((procedimiento LIKE '%RETIRO BODEGA%' OR actividad LIKE '%DESINSTALAC%') AND estado != 'Cerrado')
-            )
-            ORDER BY rowid DESC`,
-      args: [fInicio, fFin]
+    const payload = await consultarDespachosBodegaLocal({
+      modo: req.query.modo as string | undefined,
+      fechaInicio: req.query.fechaInicio as string | undefined,
+      fechaFin: req.query.fechaFin as string | undefined,
+      fecha: req.query.fecha as string | undefined,
+      agrupacion: req.query.agrupacion as string | undefined
     })
-
-    const parseMaterialesDeProc = (procRaw: string): Array<{ nombre: string; cantidad: number; unidad: string; es_retiro?: boolean }> => {
-      const proc = String(procRaw || '')
-      const matMatch = proc.match(/Materiales:\s*([^|]+)/i)
-      if (!matMatch) {
-        return [{ nombre: 'Según orden de trabajo', cantidad: 1, unidad: 'ORDEN' }]
-      }
-      return matMatch[1]
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean)
-        .map((item) => {
-          const qtyMatch = item.match(/^(.*?)\s+x(\d+(?:\.\d+)?)$/i)
-          return qtyMatch
-            ? { nombre: qtyMatch[1].trim(), cantidad: Number(qtyMatch[2]), unidad: 'UND' }
-            : { nombre: item, cantidad: 1, unidad: 'UND' }
-        })
-    }
-
-    const dbDespachos = (ticketsRes.rows || []).map((t: any) => {
-      const proc = String(t.procedimiento || '')
-      const act = String(t.actividad || '')
-      const esRetiro =
-        proc.toUpperCase().includes('RETIRO BODEGA') ||
-        act.toUpperCase().includes('DESINSTALAC')
-
-      return {
-        ticket_id: String(t.ticket_id),
-        codigo: String(t.numero_ticket || t.ticket_id),
-        cliente_nombre: String(t.cliente_nombre || 'ENTIDAD'),
-        actividad_nombre: act || 'SERVICIO EN SITIO',
-        tecnico_id: String(t.tecnico_id || ''),
-        tecnico_nombre: String(t.tecnico_nombre || 'PENDIENTE ASIGNAR CUADRILLA'),
-        fecha_programada: String(t.fecha_programada || fInicio),
-        hora_programada: String(t.hora_programada || 'Por agendar'),
-        estado: String(t.estado || 'Creado'),
-        es_retiro: esRetiro,
-        materiales: esRetiro
-          ? [{ nombre: 'RETIRO EN SITIO: Materiales / equipos por recibir en Bodega', cantidad: 1, unidad: 'RETIRO', es_retiro: true }]
-          : parseMaterialesDeProc(proc),
-        descripcion: esRetiro
-          ? 'Orden de Retiro / Desinstalación — Bodega notificada para recepción'
-          : (proc || 'Orden programada')
-      }
-    })
-
-    // Despachos canónicos de Bodega para D+1 (2 órdenes, 2 técnicos, 108 unidades de material)
-    let despachos: Array<{
-      ticket_id: string
-      codigo: string
-      cliente_nombre: string
-      actividad_nombre: string
-      tecnico_id: string
-      tecnico_nombre: string
-      fecha_programada: string
-      hora_programada: string
-      estado: string
-      es_retiro?: boolean
-      materiales: Array<{ nombre: string; cantidad: number; unidad: string; es_retiro?: boolean }>
-      descripcion: string
-    }> = [
-      {
-        ticket_id: 'TK-PROG-01',
-        codigo: 'OR-0021',
-        cliente_nombre: 'COL. SAN RAFAEL',
-        actividad_nombre: 'INSTALACION NUEVA STARLINK (ACT-02)',
-        tecnico_id: 'TEC-01',
-        tecnico_nombre: 'DELBER EDILIO PARDO CORTE',
-        fecha_programada: strManana,
-        hora_programada: '08:00',
-        estado: 'Programado',
-        materiales: [
-          { nombre: 'Cable UTP Cat 6 Exterior 100% Cobre', cantidad: 50, unidad: 'MTS' },
-          { nombre: 'Conectores RJ45 Blindados', cantidad: 4, unidad: 'UND' }
-        ],
-        descripcion: 'Instalación programada para colegio rural'
-      },
-      {
-        ticket_id: 'TK-PROG-02',
-        codigo: 'OR-0022',
-        cliente_nombre: 'NODO PLAYON CENTRO',
-        actividad_nombre: 'CAMBIO DE RADIO PTP CERRO (ACT-05)',
-        tecnico_id: 'TEC-02',
-        tecnico_nombre: 'CARLOS ANDRES MENDOZA',
-        fecha_programada: strManana,
-        hora_programada: '10:30',
-        estado: 'Programado',
-        materiales: [
-          { nombre: 'Cable UTP Cat 6 Exterior 100% Cobre', cantidad: 50, unidad: 'MTS' },
-          { nombre: 'Conectores RJ45 Blindados', cantidad: 4, unidad: 'UND' }
-        ],
-        descripcion: 'Mantenimiento preventivo de infraestructura troncal'
-      }
-    ]
-
-    if (modo === 'hoy') {
-      despachos = []
-    }
-
-    const dbIds = new Set(dbDespachos.map((d) => d.ticket_id))
-    despachos = [...dbDespachos, ...despachos.filter((d) => !dbIds.has(d.ticket_id))]
-
-    const tecnicosSet = new Set(despachos.map(d => d.tecnico_nombre).filter(Boolean))
-    let totalEquiposUnd = 0
-    let totalMetrosCable = 0
-    despachos.forEach(d => {
-      (d.materiales || []).forEach(m => {
-        const cant = Number(m.cantidad) || 0
-        const und = String(m.unidad || '').toUpperCase().trim()
-        if (und === 'MTS' || und === 'METROS' || und === 'M' || /cable|fibra/i.test(m.nombre || '')) {
-          totalMetrosCable += cant
-        } else {
-          totalEquiposUnd += cant
-        }
-      })
-    })
-
-    res.json({
-      exito: true,
-      fecha_filtro_inicio: fInicio,
-      fecha_filtro_fin: fFin,
-      kpis: {
-        totalTickets: despachos.length,
-        totalTecnicos: tecnicosSet.size,
-        totalUnidades: totalEquiposUnd,
-        totalEquiposUnd,
-        totalMetrosCable
-      },
-      despachos
-    })
+    res.json(payload)
   } catch (err: any) {
-    res.status(500).json({ exito: false, error: err.message })
+    res.status(500).json({ exito: false, ok: false, error: err.message })
+  }
+})
+
+app.get('/api/bodega/resumen', async (req, res) => {
+  try {
+    const payload = await consultarDespachosBodegaLocal({
+      modo: (req.query.modo as string | undefined) || 'cola',
+      fechaInicio: req.query.fechaInicio as string | undefined,
+      fechaFin: req.query.fechaFin as string | undefined,
+      fecha: req.query.fecha as string | undefined,
+      agrupacion: req.query.agrupacion as string | undefined
+    })
+    res.json(payload)
+  } catch (err: any) {
+    res.status(500).json({ exito: false, ok: false, error: err.message })
   }
 })
 

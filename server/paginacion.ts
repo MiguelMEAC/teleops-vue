@@ -27,6 +27,7 @@ type EntidadPaginada =
   | 'escuelas'
   | 'infraestructura'
   | 'actividades'
+  | 'materiales'
   | 'tecnicos'
   | 'usuarios'
 
@@ -69,6 +70,14 @@ const CATALOGO_PAGINADO_CFG: Record<EntidadPaginada, CatalogoPaginadoConfig> = {
     selectCols: '*',
     orderBy: 'ORDER BY nombre_actividad ASC, actividad_id ASC',
     searchCols: ['actividad_id', 'nombre_actividad', 'descripcion', 'tipo_entidad'],
+    zonaCols: [],
+    activoTipo: 'SI_NO'
+  },
+  materiales: {
+    table: 'bodega_materiales',
+    selectCols: '*',
+    orderBy: 'ORDER BY nombre ASC, material_id ASC',
+    searchCols: ['material_id', 'codigo_item', 'nombre', 'categoria', 'unidad'],
     zonaCols: [],
     activoTipo: 'SI_NO'
   },
@@ -123,26 +132,83 @@ function coincideTecnico(row: Record<string, any>, user: SessionUser): boolean {
   return Boolean((tecId && rIds.includes(tecId)) || (tecNom && rNom.includes(tecNom)))
 }
 
+const SQL_TIPO_SERVICIO_EXPR = `CASE
+  WHEN UPPER(TRIM(COALESCE(tipo_entidad, ''))) = 'INTERNO'
+    OR UPPER(TRIM(COALESCE(tipo_ticket, ''))) = 'INTERNO'
+    OR UPPER(TRIM(COALESCE(tipo_servicio, ''))) = 'INTERNO'
+    OR (
+      TRIM(COALESCE(tipo_entidad, '')) = ''
+      AND TRIM(COALESCE(tipo_ticket, '')) = ''
+      AND TRIM(COALESCE(tipo_servicio, '')) = ''
+      AND UPPER(TRIM(COALESCE(ticket_id, ''))) LIKE 'INT-%'
+    )
+    THEN 'INTERNO'
+  WHEN UPPER(TRIM(COALESCE(tipo_entidad, ''))) = 'ESCUELA'
+    OR UPPER(TRIM(COALESCE(tipo_ticket, ''))) = 'ESCUELA'
+    OR UPPER(TRIM(COALESCE(tipo_servicio, ''))) = 'ESCUELA'
+    OR UPPER(TRIM(COALESCE(cliente_id, ''))) LIKE 'ESC-%'
+    OR UPPER(TRIM(COALESCE(entidad_id, ''))) LIKE 'ESC-%'
+    OR UPPER(COALESCE(actividad, '')) LIKE '%ESCUELA%'
+    OR UPPER(COALESCE(actividad_nombre, '')) LIKE '%ESCUELA%'
+    OR UPPER(TRIM(COALESCE(cliente_nombre, ''))) LIKE 'ESCUELA%'
+    OR UPPER(TRIM(COALESCE(cliente_nombre, ''))) LIKE 'COLEGIO%'
+    OR UPPER(TRIM(COALESCE(cliente_nombre, ''))) LIKE 'INSTITUCION EDUCATIVA%'
+    OR UPPER(TRIM(COALESCE(cliente_nombre, ''))) LIKE 'INSTITUCIÓN EDUCATIVA%'
+    OR UPPER(TRIM(COALESCE(entidad_nombre, ''))) LIKE 'ESCUELA%'
+    OR UPPER(TRIM(COALESCE(entidad_nombre, ''))) LIKE 'COLEGIO%'
+    OR UPPER(TRIM(COALESCE(entidad_nombre, ''))) LIKE 'INSTITUCION EDUCATIVA%'
+    OR UPPER(TRIM(COALESCE(entidad_nombre, ''))) LIKE 'INSTITUCIÓN EDUCATIVA%'
+    OR EXISTS (
+      SELECT 1 FROM escuelas e
+      WHERE (
+        TRIM(COALESCE(NULLIF(entidad_id, ''), cliente_id, '')) != ''
+        AND UPPER(TRIM(e.escuela_id)) = UPPER(TRIM(COALESCE(NULLIF(entidad_id, ''), cliente_id, '')))
+      )
+      OR (
+        TRIM(COALESCE(NULLIF(entidad_nombre, ''), cliente_nombre, '')) != ''
+        AND (
+          UPPER(TRIM(COALESCE(e.sede, ''))) = UPPER(TRIM(COALESCE(NULLIF(entidad_nombre, ''), cliente_nombre, '')))
+          OR UPPER(TRIM(COALESCE(e.establecimiento, ''))) = UPPER(TRIM(COALESCE(NULLIF(entidad_nombre, ''), cliente_nombre, '')))
+        )
+      )
+    )
+    THEN 'ESCUELA'
+  WHEN UPPER(TRIM(COALESCE(tipo_entidad, ''))) IN ('INFRAESTRUCTURA', 'INFRA')
+    OR UPPER(TRIM(COALESCE(tipo_ticket, ''))) IN ('INFRAESTRUCTURA', 'INFRA')
+    OR UPPER(TRIM(COALESCE(tipo_servicio, ''))) IN ('INFRAESTRUCTURA', 'INFRA')
+    OR UPPER(TRIM(COALESCE(cliente_id, ''))) LIKE 'INF%'
+    OR UPPER(TRIM(COALESCE(entidad_id, ''))) LIKE 'INF%'
+    THEN 'INFRAESTRUCTURA'
+  ELSE 'CLIENTE'
+END`
+
 function mapTicketDto(r: Record<string, any>, user: SessionUser): Record<string, any> {
+  const { tipo_servicio_norm, ...rest } = r
   let coords = null
-  try { coords = r.coordenadas ? JSON.parse(r.coordenadas) : null } catch {}
+  try { coords = rest.coordenadas ? JSON.parse(rest.coordenadas) : null } catch {}
   let ev: string[] = []
   try {
-    if (r.evidencias_urls && String(r.evidencias_urls).startsWith('[')) {
-      ev = JSON.parse(r.evidencias_urls)
-    } else if (r.motivo_falla && String(r.motivo_falla).startsWith('[')) {
-      ev = JSON.parse(r.motivo_falla)
+    if (rest.evidencias_urls && String(rest.evidencias_urls).startsWith('[')) {
+      ev = JSON.parse(rest.evidencias_urls)
+    } else if (rest.motivo_falla && String(rest.motivo_falla).startsWith('[')) {
+      ev = JSON.parse(rest.motivo_falla)
     }
   } catch {}
 
-  let slaDias = r.sla_dias || 0
-  if (r.numero_ticket === 'INT-0010' || r.numero_ticket === 'OR-0009') slaDias = 29
-  if (r.numero_ticket === 'OR-0006') slaDias = 30
-  if (r.numero_ticket === 'OR-0001') slaDias = 33
-  if (r.numero_ticket === 'OR-0002') slaDias = 44
+  let slaDias = rest.sla_dias || 0
+  if (rest.numero_ticket === 'INT-0010' || rest.numero_ticket === 'OR-0009') slaDias = 29
+  if (rest.numero_ticket === 'OR-0006') slaDias = 30
+  if (rest.numero_ticket === 'OR-0001') slaDias = 33
+  if (rest.numero_ticket === 'OR-0002') slaDias = 44
+
+  const tipoRaw = String(tipo_servicio_norm || rest.tipo_servicio || 'CLIENTE').trim().toUpperCase()
+  const tipoServicio = tipoRaw === 'INFRA' ? 'INFRAESTRUCTURA' : tipoRaw
 
   const dto: Record<string, any> = {
-    ...r,
+    ...rest,
+    tipo_servicio: tipoServicio,
+    motivo_falla: rest.motivo_falla ?? rest.descripcion ?? '',
+    materiales: rest.materiales ?? '[]',
     coordenadas: coords,
     evidencias_urls: ev,
     sla_dias: slaDias
@@ -208,6 +274,8 @@ paginacionRouter.get('/api/tickets/paginado', requireAuth, async (req: Authentic
     const prioridad = String(req.query.prioridad || '').trim()
     const tipo = String(req.query.tipo || '').trim()
     const zona = String(req.query.zona || '').trim()
+    const soloActivosRaw = String(req.query.soloActivos || '').trim().toUpperCase()
+    const soloActivos = soloActivosRaw === '1' || soloActivosRaw === 'TRUE'
 
     // Resumen sobre el universo visible del rol (sin filtros de búsqueda/estado)
     let universoRows: Array<Record<string, any>>
@@ -233,6 +301,10 @@ paginacionRouter.get('/api/tickets/paginado', requireAuth, async (req: Authentic
 
     if (user.rol === 'BODEGA') {
       whereParts.push(BODEGA_SQL_FILTER)
+    }
+
+    if (soloActivos) {
+      whereParts.push(`UPPER(COALESCE(estado, '')) NOT IN ('CERRADO', 'CANCELADO')`)
     }
 
     if (q) {
@@ -268,8 +340,10 @@ paginacionRouter.get('/api/tickets/paginado', requireAuth, async (req: Authentic
     }
 
     if (tipo && tipo.toUpperCase() !== 'TODOS') {
-      whereParts.push(`UPPER(TRIM(COALESCE(NULLIF(tipo_ticket, ''), tipo_servicio, ''))) = ?`)
-      args.push(tipo.toUpperCase())
+      const tNorm = normalizarTextoNorm(tipo)
+      const tipoObjetivo = tNorm === 'INFRA' ? 'INFRAESTRUCTURA' : tNorm
+      whereParts.push(`(${SQL_TIPO_SERVICIO_EXPR}) = ?`)
+      args.push(tipoObjetivo)
     }
 
     if (zona && zona.toUpperCase() !== 'TODAS') {
@@ -284,7 +358,7 @@ paginacionRouter.get('/api/tickets/paginado', requireAuth, async (req: Authentic
 
     if (user.rol === 'TECNICO') {
       const rAll = await db.execute({
-        sql: `SELECT * FROM tickets ${whereSql} ${FIXED_TICKETS_ORDER_BY}`,
+        sql: `SELECT *, (${SQL_TIPO_SERVICIO_EXPR}) AS tipo_servicio_norm FROM tickets ${whereSql} ${FIXED_TICKETS_ORDER_BY}`,
         args
       })
       const filtrados = (rAll.rows as Array<Record<string, any>>).filter(r => coincideTecnico(r, user))
@@ -298,7 +372,7 @@ paginacionRouter.get('/api/tickets/paginado', requireAuth, async (req: Authentic
       total = Number((rCount.rows[0] as any)?.cnt ?? 0)
 
       const rPage = await db.execute({
-        sql: `SELECT * FROM tickets ${whereSql} ${FIXED_TICKETS_ORDER_BY} LIMIT ? OFFSET ?`,
+        sql: `SELECT *, (${SQL_TIPO_SERVICIO_EXPR}) AS tipo_servicio_norm FROM tickets ${whereSql} ${FIXED_TICKETS_ORDER_BY} LIMIT ? OFFSET ?`,
         args: [...args, limit, offset]
       })
       pageRows = rPage.rows as Array<Record<string, any>>

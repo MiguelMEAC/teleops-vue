@@ -116,6 +116,21 @@
                 <span>Cargando catálogo maestro...</span>
               </td>
             </tr>
+            <tr v-else-if="errorCarga">
+              <td colspan="6" class="px-4 py-10 text-center">
+                <AlertTriangle class="w-8 h-8 text-rose-500 mx-auto mb-2" />
+                <div class="font-semibold text-slate-800">{{ errorCarga }}</div>
+                <p class="text-[11px] text-slate-500 mt-0.5 mb-3">No se pudo obtener el catálogo desde el servidor.</p>
+                <button
+                  type="button"
+                  @click="cargarDatos"
+                  class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#0B132B] hover:bg-[#1B284F] text-white text-xs font-semibold cursor-pointer"
+                >
+                  <RotateCw class="w-3.5 h-3.5" />
+                  <span>Reintentar</span>
+                </button>
+              </td>
+            </tr>
             <tr v-else-if="itemsVisibles.length === 0">
               <td colspan="6" class="px-4 py-12 text-center text-slate-400">
                 <Inbox class="w-8 h-8 text-slate-300 mx-auto mb-2" />
@@ -396,7 +411,8 @@ import {
   Edit3, 
   Power, 
   Key, 
-  X 
+  X,
+  AlertTriangle
 } from 'lucide-vue-next'
 
 type EntidadTab = 'Clientes' | 'Escuelas' | 'Infraestructura' | 'Actividades' | 'Materiales' | 'Tecnicos' | 'Usuarios' | 'Auditoria' | 'Mantenimiento'
@@ -428,58 +444,14 @@ const tabConfigActual = computed(() => {
   return tabs.find(t => t.id === tabActiva.value) || tabs[0]
 })
 
-// Mock inicial enriquecido con el catálogo canónico de producción
-const catalogoMock = ref<Partial<Record<EntidadTab, any[]>>>({
-  Clientes: [
-    { id: 'CLI-0001', codigo: 'CLI-0001', nombre: 'OSNALDER ARTURO', municipio: 'BARBOSA', zona: 'BARBOSA', telefono: '3109876543', direccion: 'Cra 5 # 10-20', atributo: 'RADIOENLACE', activo: true },
-    { id: 'CLI-0002', codigo: 'CLI-0002', nombre: 'DIEGO ADRIEL GALVIS HERNANDEZ', municipio: 'CIMITARRA', zona: 'CIMITARRA', telefono: '3158765432', direccion: 'Sector Comercio Cimitarra', atributo: 'RADIOENLACE', activo: true },
-    { id: 'CLI-0003', codigo: 'CLI-0003', nombre: 'CAJASAN SEDE BARBOSA', municipio: 'BARBOSA', zona: 'BARBOSA', telefono: '3123456789', direccion: 'Calle 10 # 8-15', atributo: 'FTTH', activo: true },
-    { id: 'CLI-0004', codigo: 'CLI-0004', nombre: 'AGROPECUARIA EL PINAR', municipio: 'SAN GIL', zona: 'SAN GIL', telefono: '3145678901', direccion: 'Vereda Chapala', atributo: 'RADIOENLACE', activo: true }
-  ],
-  Escuelas: [
-    { id: 'ESC-0001', codigo: 'ESC-2680770001', nombre: 'ESCUELA RURAL SAN JOAQUIN', municipio: 'BARBOSA', zona: 'BARBOSA', telefono: '3133765831', direccion: 'Vereda San Joaquín', atributo: 'STARLINK', activo: true },
-    { id: 'ESC-0002', codigo: 'ESC-2680770002', nombre: 'COLEGIO INTEGRADO SAN RAFAEL', municipio: 'PLAYON', zona: 'PLAYON', telefono: '3112345678', direccion: 'Centro Educativo Rural', atributo: 'STARLINK', activo: true },
-    { id: 'ESC-0003', codigo: 'ESC-2680770003', nombre: 'ESCUELA RURAL LA COLORADA', municipio: 'EL CARMEN DE CHUCURI', zona: 'EL CARMEN DE CHUCURI', telefono: '3178901234', direccion: 'Vereda La Colorada', atributo: 'RADIOENLACE', activo: true }
-  ],
-  Infraestructura: [
-    { id: 'INF-0001', codigo: 'INF-0001', nombre: 'NODO BARBOSA', municipio: 'BARBOSA', zona: 'BARBOSA', telefono: '3212459740', direccion: 'Cerro La Cruz Barbosa', atributo: 'TORRE 45M (SOLAR)', activo: true },
-    { id: 'INF-0002', codigo: 'INF-0002', nombre: 'TORRE PLAYON', municipio: 'PLAYON', zona: 'PLAYON', telefono: '3109876543', direccion: 'Cerro Pelado', atributo: 'TORRE 36M (COMERCIAL)', activo: true },
-    { id: 'INF-0003', codigo: 'INF-0003', nombre: 'REPETIDORA CIMITARRA', municipio: 'CIMITARRA', zona: 'CIMITARRA', telefono: '3156789012', direccion: 'Cerro El Guayabo', atributo: 'TORRE 42M (SOLAR)', activo: true }
-  ],
-  Actividades: [
-    { id: 'ACT-01', codigo: 'ACT-01', nombre: 'MANTENIMIENTO CORRECTIVO CLIENTE', municipio: 'TODAS', zona: 'TODAS', atributo: '1 PTS · 2 HORAS', activo: true },
-    { id: 'ACT-02', codigo: 'ACT-02', nombre: 'INSTALACION NUEVA STARLINK', municipio: 'TODAS', zona: 'TODAS', atributo: '2 PTS · 4 HORAS', activo: true },
-    { id: 'ACT-03', codigo: 'ACT-03', nombre: 'MANTENIMIENTO PREVENTIVO INFRAESTRUCTURA', municipio: 'TODAS', zona: 'TODAS', atributo: '1 PTS · 3 HORAS', activo: true },
-    { id: 'ACT-04', codigo: 'ACT-04', nombre: 'CAMBIO DE RADIO PTP CERRO', municipio: 'TODAS', zona: 'TODAS', atributo: '3 PTS · 5 HORAS', activo: true },
-    { id: 'ACT-05', codigo: 'ACT-05', nombre: 'INTERNO / CITA MEDICA', municipio: 'INTERNO', zona: 'INTERNO', atributo: '0 PTS (REGLA #7)', activo: true }
-  ],
-  Materiales: [
-    { id: 'MAT-01', codigo: 'CBL-UTP-01', nombre: 'Cable UTP Cat 6 Exterior 100% Cobre', municipio: 'BODEGA CENTRAL', zona: 'CABLEADO', atributo: '1500 MTS', activo: true },
-    { id: 'MAT-02', codigo: 'CON-RJ45-01', nombre: 'Conectores RJ45 Blindados', municipio: 'BODEGA CENTRAL', zona: 'CONECTORES', atributo: '350 UND', activo: true },
-    { id: 'MAT-03', codigo: 'POE-24V-01', nombre: 'Adaptador POE Gigabit 24V 0.5A', municipio: 'BODEGA CENTRAL', zona: 'ENERGIA', atributo: '45 UND', activo: true },
-    { id: 'MAT-04', codigo: 'ANT-LH5-01', nombre: 'Antena MikroTik LHG 5 AC', municipio: 'BODEGA CENTRAL', zona: 'EQUIPOS', atributo: '18 UND', activo: true }
-  ],
-  Tecnicos: [
-    { id: 'TEC-01', codigo: 'TEC-01', nombre: 'DELBER EDILIO PARDO CORTE', municipio: 'BARBOSA', zona: 'BARBOSA', telefono: '3133765831', atributo: 'CUADRILLA 1 · FIBRA Y RF', activo: true },
-    { id: 'TEC-02', codigo: 'TEC-02', nombre: 'ALFER MAURICIO GONZALEZ B', municipio: 'BARBOSA', zona: 'BARBOSA', telefono: '3212459740', atributo: 'CUADRILLA 2 · TORRERO RF', activo: true },
-    { id: 'TEC-03', codigo: 'TEC-03', nombre: 'DEYVIS ALONSO CHACON GUAI', municipio: 'SAN GIL', zona: 'SAN GIL', telefono: '3103456789', atributo: 'CUADRILLA 3 · FTTH', activo: true },
-    { id: 'TEC-04', codigo: 'TEC-04', nombre: 'MAICOL PINZON HIGUITA', municipio: 'CIMITARRA', zona: 'CIMITARRA', telefono: '3104567890', atributo: 'CUADRILLA 4 · REDES RURALES', activo: true },
-    { id: 'TEC-05', codigo: 'TEC-05', nombre: 'JUAN PABLO DUARTE', municipio: 'PLAYON', zona: 'PLAYON', telefono: '3105678901', atributo: 'CUADRILLA 5 · MANTENIMIENTO', activo: true }
-  ],
-  Usuarios: [
-    { id: 'USR-01', codigo: 'USR-01', nombre: 'MIGUEL COSSIO', municipio: 'SEDE BUCARAMANGA', zona: 'ADMIN', telefono: '3101234567', atributo: 'ROL: ADMIN', activo: true },
-    { id: 'USR-02', codigo: 'USR-02', nombre: 'COORDINADOR SOPORTE', municipio: 'SEDE CENTRAL', zona: 'SOPORTE', telefono: '3112345678', atributo: 'ROL: JEFE_SOPORTE', activo: true },
-    { id: 'USR-03', codigo: 'USR-03', nombre: 'JEFE NOC', municipio: 'SEDE CENTRAL', zona: 'NOC', telefono: '3123456789', atributo: 'ROL: JEFE_NOC', activo: true }
-  ]
-})
-
-type EntidadPaginadaApi = 'clientes' | 'escuelas' | 'infraestructura' | 'actividades' | 'tecnicos' | 'usuarios'
+type EntidadPaginadaApi = 'clientes' | 'escuelas' | 'infraestructura' | 'actividades' | 'materiales' | 'tecnicos' | 'usuarios'
 
 const MAPA_ENTIDAD_PAGINADO: Partial<Record<EntidadTab, EntidadPaginadaApi>> = {
   Clientes: 'clientes',
   Escuelas: 'escuelas',
   Infraestructura: 'infraestructura',
   Actividades: 'actividades',
+  Materiales: 'materiales',
   Tecnicos: 'tecnicos',
   Usuarios: 'usuarios',
 }
@@ -489,7 +461,8 @@ const limitePagina = ref<25 | 50 | 100>(25)
 const totalPaginadoApi = ref(0)
 const totalPaginasApi = ref(1)
 const itemsPaginadosApi = ref<any[]>([])
-const usandoPaginadoApi = ref(false)
+const errorCarga = ref('')
+const nodosInfraAux = ref<any[]>([])
 let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null
 let reqSeq = 0
 
@@ -543,6 +516,24 @@ function normalizarItemCatalogo(tab: EntidadTab, raw: any): any {
       activo: String(raw.activo || 'SI').toUpperCase() !== 'NO',
     }
   }
+  if (tab === 'Materiales') {
+    const unidad = String(raw.unidad || 'UND').trim() || 'UND'
+    const activoVal = raw.activo === undefined || raw.activo === null
+      ? true
+      : typeof raw.activo === 'boolean'
+        ? raw.activo
+        : String(raw.activo).toUpperCase() !== 'NO' && String(raw.activo) !== '0'
+    return {
+      ...raw,
+      id: raw.material_id || raw.id,
+      codigo: raw.codigo_item || raw.material_id || raw.codigo || raw.id,
+      nombre: raw.nombre,
+      municipio: raw.categoria || 'BODEGA',
+      zona: unidad,
+      atributo: `${raw.stock_actual ?? 0} ${unidad}`,
+      activo: activoVal,
+    }
+  }
   if (tab === 'Tecnicos') {
     const activoVal = typeof raw.activo === 'number'
       ? raw.activo !== 0
@@ -575,42 +566,11 @@ function normalizarItemCatalogo(tab: EntidadTab, raw: any): any {
   return raw
 }
 
-const itemsFiltrados = computed(() => {
-  const lista = catalogoMock.value[tabActiva.value] || []
-  return lista.filter(item => {
-    if (mostrarSoloActivos.value && item.activo === false) return false
-    if (busqueda.value) {
-      const q = busqueda.value.toLowerCase()
-      const match = (
-        (item.codigo && String(item.codigo).toLowerCase().includes(q)) ||
-        (item.nombre && String(item.nombre).toLowerCase().includes(q)) ||
-        (item.municipio && String(item.municipio).toLowerCase().includes(q)) ||
-        (item.zona && String(item.zona).toLowerCase().includes(q)) ||
-        (item.atributo && String(item.atributo).toLowerCase().includes(q))
-      )
-      if (!match) return false
-    }
-    return true
-  })
-})
+const totalRegistros = computed(() => totalPaginadoApi.value)
 
-const esPaginadaActual = computed(() => Boolean(MAPA_ENTIDAD_PAGINADO[tabActiva.value]) && usandoPaginadoApi.value)
+const totalPaginas = computed(() => Math.max(1, totalPaginasApi.value))
 
-const totalRegistros = computed(() =>
-  esPaginadaActual.value ? totalPaginadoApi.value : itemsFiltrados.value.length
-)
-
-const totalPaginas = computed(() =>
-  esPaginadaActual.value
-    ? Math.max(1, totalPaginasApi.value)
-    : Math.max(1, Math.ceil(itemsFiltrados.value.length / limitePagina.value))
-)
-
-const itemsVisibles = computed(() => {
-  if (esPaginadaActual.value) return itemsPaginadosApi.value
-  const start = (paginaActual.value - 1) * limitePagina.value
-  return itemsFiltrados.value.slice(start, start + limitePagina.value)
-})
+const itemsVisibles = computed(() => itemsPaginadosApi.value)
 
 const rangoInicio = computed(() => {
   if (totalRegistros.value === 0 || itemsVisibles.value.length === 0) return 0
@@ -630,11 +590,9 @@ function cambiarTab(tabId: EntidadTab) {
   tabActiva.value = tabId
   busqueda.value = ''
   paginaActual.value = 1
+  errorCarga.value = ''
   if (MAPA_ENTIDAD_PAGINADO[tabId]) {
     cargarPaginaCatalogo(tabId)
-  } else if (tabId === 'Materiales') {
-    usandoPaginadoApi.value = false
-    cargarMaterialesYAuxiliares()
   }
 }
 
@@ -686,7 +644,7 @@ const modalClienteCrudVisible = ref(false)
 const clienteParaEditar = ref<any>(null)
 
 const nodosInfraCrud = computed(() =>
-  (catalogoMock.value.Infraestructura || []).map((n: any) => ({
+  nodosInfraAux.value.map((n: any) => ({
     id: String(n.id || ''),
     nombre: String(n.nombre || ''),
     municipio: String(n.municipio || ''),
@@ -695,15 +653,7 @@ const nodosInfraCrud = computed(() =>
   }))
 )
 
-async function onClienteGuardadoCrud(cli: any, accion: 'creado' | 'actualizado') {
-  const lista = catalogoMock.value.Clientes || []
-  const idNorm = String(cli.id || cli.cliente_id || '')
-  const idx = lista.findIndex((x: any) => String(x.id || x.cliente_id) === idNorm)
-  if (idx >= 0) {
-    lista.splice(idx, 1, cli)
-  } else {
-    lista.unshift(cli)
-  }
+async function onClienteGuardadoCrud(_cli: any, accion: 'creado' | 'actualizado') {
   if (accion === 'creado') {
     busqueda.value = ''
     paginaActual.value = 1
@@ -730,7 +680,7 @@ const itemConfirmarBaja = ref<any>(null)
 const procesandoBaja = ref(false)
 
 const nombresNodosDisponibles = computed(() =>
-  (catalogoMock.value.Infraestructura || [])
+  nodosInfraAux.value
     .map((n: any) => String(n.nombre || '').trim())
     .filter(Boolean)
 )
@@ -766,6 +716,10 @@ function editarItem(item: any) {
     modalClienteCrudVisible.value = true
     return
   }
+  if (!MAPA_ENTIDAD_API[tabActiva.value]) {
+    window.dispatchEvent(new CustomEvent('teleops:toast', { detail: { mensaje: `${tabConfigActual.value.label} es de consulta en esta vista.` } }))
+    return
+  }
   modalEntidadTipo.value = resolverEntidadModal(tabActiva.value)
   entidadParaEditar.value = item
   errorEntidadModal.value = ''
@@ -775,6 +729,10 @@ function editarItem(item: any) {
 function toggleBajaLogica(item: any) {
   if (!authStore.can('admin')) {
     window.dispatchEvent(new CustomEvent('teleops:toast', { detail: { mensaje: 'Solo ADMIN puede desactivar registros.' } }))
+    return
+  }
+  if (!MAPA_ENTIDAD_API[tabActiva.value]) {
+    window.dispatchEvent(new CustomEvent('teleops:toast', { detail: { mensaje: `${tabConfigActual.value.label} no permite baja lógica desde esta vista.` } }))
     return
   }
   itemConfirmarBaja.value = item
@@ -800,8 +758,6 @@ async function confirmarToggleBajaLogica() {
       window.dispatchEvent(new CustomEvent('teleops:toast', {
         detail: { mensaje: `${tabConfigActual.value.singular} ${item.activo !== false ? 'desactivado' : 'reactivado'} correctamente.` }
       }))
-    } else {
-      item.activo = item.activo === false
     }
     itemConfirmarBaja.value = null
   } catch (err: any) {
@@ -821,6 +777,10 @@ function abrirModalCrear() {
     modalClienteCrudVisible.value = true
     return
   }
+  if (!MAPA_ENTIDAD_API[tabActiva.value]) {
+    window.dispatchEvent(new CustomEvent('teleops:toast', { detail: { mensaje: `${tabConfigActual.value.label} es de consulta en esta vista.` } }))
+    return
+  }
   modalEntidadTipo.value = resolverEntidadModal(tabActiva.value)
   entidadParaEditar.value = null
   errorEntidadModal.value = ''
@@ -830,33 +790,20 @@ function abrirModalCrear() {
 async function onGuardarEntidadModal(payload: Record<string, any>, id?: string) {
   if (guardandoEntidad.value) return
   const entApi = MAPA_ENTIDAD_API[tabActiva.value]
+  if (!entApi) return
   guardandoEntidad.value = true
   errorEntidadModal.value = ''
   try {
-    if (entApi) {
-      await api.guardarCatalogoEntidad(entApi, payload, id)
-      teleopsStore.invalidateAfterMutation('catalogos')
-      if (!id) paginaActual.value = 1
-      await cargarDatos()
-      if (tabActiva.value === 'Infraestructura') {
-        cargarAuxiliaresModales()
-      }
-      window.dispatchEvent(new CustomEvent('teleops:toast', {
-        detail: { mensaje: `${tabConfigActual.value.singular} ${id ? 'actualizado' : 'creado'} en BD.` }
-      }))
-    } else {
-      const lista = catalogoMock.value[tabActiva.value] || []
-      if (entidadParaEditar.value) {
-        Object.assign(entidadParaEditar.value, payload, { activo: payload.activo !== 'NO' })
-      } else {
-        lista.unshift({
-          id: `${tabActiva.value.slice(0, 3).toUpperCase()}-${Date.now()}`,
-          codigo: `${tabActiva.value.slice(0, 3).toUpperCase()}-${Date.now().toString().slice(-4)}`,
-          ...payload,
-          activo: payload.activo !== 'NO'
-        })
-      }
+    await api.guardarCatalogoEntidad(entApi, payload, id)
+    teleopsStore.invalidateAfterMutation('catalogos')
+    if (!id) paginaActual.value = 1
+    await cargarDatos()
+    if (tabActiva.value === 'Infraestructura') {
+      cargarAuxiliaresModales()
     }
+    window.dispatchEvent(new CustomEvent('teleops:toast', {
+      detail: { mensaje: `${tabConfigActual.value.singular} ${id ? 'actualizado' : 'creado'} en BD.` }
+    }))
     modalEntidadVisible.value = false
     entidadParaEditar.value = null
   } catch (err: any) {
@@ -873,76 +820,54 @@ async function cargarPaginaCatalogo(tab: EntidadTab = tabActiva.value) {
 
   const seq = ++reqSeq
   cargando.value = true
+  errorCarga.value = ''
   try {
-    const res = await api.getCatalogoPaginado(entApi, {
-      page: paginaActual.value,
-      limit: limitePagina.value,
-      q: busqueda.value.trim() || undefined,
-      activo: mostrarSoloActivos.value ? 'SI' : undefined,
-    })
+    const res = await api.getCatalogoPaginado(
+      entApi as Parameters<typeof api.getCatalogoPaginado>[0],
+      {
+        page: paginaActual.value,
+        limit: limitePagina.value,
+        q: busqueda.value.trim() || undefined,
+        activo: mostrarSoloActivos.value ? 'SI' : undefined,
+      }
+    )
     if (seq !== reqSeq || tabActiva.value !== tab) return
     if (res?.ok && Array.isArray(res.items)) {
       itemsPaginadosApi.value = res.items.map(raw => normalizarItemCatalogo(tab, raw))
       totalPaginadoApi.value = Number(res.total ?? res.items.length)
       totalPaginasApi.value = Math.max(1, Number(res.totalPages || 1))
       paginaActual.value = Math.max(1, Number(res.page || paginaActual.value))
-      usandoPaginadoApi.value = true
     } else {
-      usandoPaginadoApi.value = false
+      itemsPaginadosApi.value = []
+      totalPaginadoApi.value = 0
+      totalPaginasApi.value = 1
+      errorCarga.value = (res as any)?.error || `No se pudo cargar el catálogo de ${tabConfigActual.value.label}.`
     }
-  } catch (err) {
-    if (seq !== reqSeq) return
-    console.warn(`Usando respaldo local para ${tab}:`, err)
-    usandoPaginadoApi.value = false
+  } catch (err: any) {
+    if (seq !== reqSeq || tabActiva.value !== tab) return
+    itemsPaginadosApi.value = []
+    totalPaginadoApi.value = 0
+    totalPaginasApi.value = 1
+    errorCarga.value = err?.message || `Error de conexión al cargar ${tabConfigActual.value.label}.`
   } finally {
     if (seq === reqSeq) cargando.value = false
   }
 }
 
-async function cargarMaterialesYAuxiliares() {
-  cargando.value = true
-  try {
-    const resBase = await api.getCatalogos()
-    if (resBase?.ok && resBase.catalogos) {
-      if (Array.isArray(resBase.catalogos.Materiales) && resBase.catalogos.Materiales.length > 0) {
-        catalogoMock.value.Materiales = resBase.catalogos.Materiales
-      }
-      if (Array.isArray(resBase.catalogos.Infraestructura) && resBase.catalogos.Infraestructura.length > 0) {
-        catalogoMock.value.Infraestructura = resBase.catalogos.Infraestructura
-      }
-      teleopsStore.setDomain('catalogos', catalogoMock.value, false)
-    }
-  } catch (err) {
-    console.warn('Usando materiales locales de respaldo:', err)
-  } finally {
-    cargando.value = false
-  }
-}
-
 async function cargarAuxiliaresModales() {
   try {
-    const [resInf, resBase] = await Promise.allSettled([
-      api.getCatalogoPaginado('infraestructura', { page: 1, limit: 200, activo: 'SI' }),
-      api.getCatalogos(),
-    ])
-    if (resInf.status === 'fulfilled' && resInf.value?.ok && Array.isArray(resInf.value.items)) {
-      catalogoMock.value.Infraestructura = resInf.value.items.map(raw => normalizarItemCatalogo('Infraestructura', raw))
-    }
-    if (resBase.status === 'fulfilled' && resBase.value?.ok && resBase.value.catalogos) {
-      if (Array.isArray(resBase.value.catalogos.Materiales) && resBase.value.catalogos.Materiales.length > 0) {
-        catalogoMock.value.Materiales = resBase.value.catalogos.Materiales
-      }
+    const resInf = await api.getCatalogoPaginado('infraestructura', { page: 1, limit: 200, activo: 'SI' })
+    if (resInf?.ok && Array.isArray(resInf.items)) {
+      nodosInfraAux.value = resInf.items.map(raw => normalizarItemCatalogo('Infraestructura', raw))
     }
   } catch {
-    // Mantiene respaldo local si falla
+    nodosInfraAux.value = []
   }
 }
 
 async function cargarDatos() {
   if (MAPA_ENTIDAD_PAGINADO[tabActiva.value]) {
     await cargarPaginaCatalogo(tabActiva.value)
-  } else if (tabActiva.value === 'Materiales') {
-    await cargarMaterialesYAuxiliares()
   }
 }
 
