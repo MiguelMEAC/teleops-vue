@@ -29,50 +29,70 @@
       </div>
     </header>
 
-    <!-- 2. Franja Compacta de KPIs Bento Reales (6 Tarjetas Clicables) -->
-    <section class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2 mb-2" aria-label="Indicadores clave de la mesa">
+    <!-- 2. Panel Ejecutivo de Métricas (Grilla 2x2 de 4 KPIs Bento Grandes) -->
+    <section class="grid grid-cols-2 gap-2.5 sm:gap-3 mb-2.5" aria-label="Indicadores clave de la mesa">
       <button
         v-for="kpi in kpisBento"
         :key="kpi.id"
         type="button"
         @click="toggleFiltroKpi(kpi.filtro)"
         :aria-pressed="filtroActivo === kpi.filtro"
-        class="text-left relative overflow-hidden rounded-xl bg-white p-2.5 border shadow-xs hover:shadow-md hover:-translate-y-0.5 active:scale-[0.99] transition-all flex flex-col justify-between cursor-pointer group"
+        class="text-left relative overflow-hidden rounded-xl bg-white p-3 sm:p-4 border shadow-xs hover:shadow-md hover:-translate-y-0.5 active:scale-[0.99] transition-all flex flex-col justify-between gap-2.5 cursor-pointer group select-none"
         :class="filtroActivo === kpi.filtro ? kpi.claseActiva : 'border-slate-200/80 ' + kpi.claseHover"
       >
-        <div class="flex items-start justify-between gap-1.5">
+        <div class="flex items-start justify-between gap-2">
           <div class="min-w-0">
             <span
-              class="font-data-mono uppercase tracking-wider font-semibold text-[10px] block truncate transition-colors"
-              :class="filtroActivo === kpi.filtro ? kpi.textoActivo : 'text-slate-500'"
+              class="font-data-mono uppercase tracking-wider font-semibold text-[10px] sm:text-[11px] block truncate transition-colors"
+              :class="filtroActivo === kpi.filtro ? kpi.textoActivo : 'text-slate-500 ' + kpi.textoHover"
             >
               {{ kpi.titulo }}
             </span>
-            <div class="flex items-baseline gap-1.5 mt-0.5">
-              <span class="text-[19px] sm:text-[21px] font-bold text-slate-900 font-data-mono leading-tight">
+            <div class="flex items-baseline gap-1.5 sm:gap-2 mt-1 flex-wrap">
+              <span class="text-[22px] sm:text-[26px] font-bold text-slate-900 font-data-mono leading-none [font-variant-numeric:tabular-nums]">
                 {{ kpi.valor }}
               </span>
               <span
-                v-if="filtroActivo === kpi.filtro && kpi.filtro !== 'todos'"
-                class="px-1 py-0.2 rounded text-[9px] font-data-mono font-bold uppercase"
-                :class="kpi.pillActiva"
+                class="inline-flex items-center gap-1 font-data-mono text-[9.5px] sm:text-[10.5px] font-semibold px-1.5 py-0.5 rounded border whitespace-nowrap"
+                :class="kpi.badgeClases"
               >
-                Activo
+                <span v-if="kpi.badgeIcono" class="material-symbols-outlined text-[11px]">{{ kpi.badgeIcono }}</span>
+                <span v-else-if="kpi.badgePunto" class="w-1.5 h-1.5 rounded-full" :class="kpi.badgePunto"></span>
+                <span>{{ kpi.badgeTexto }}</span>
               </span>
             </div>
           </div>
+
           <div
-            class="w-7 h-7 rounded-lg flex items-center justify-center border shrink-0 transition-colors"
+            class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center border shrink-0 transition-colors"
             :class="filtroActivo === kpi.filtro ? kpi.iconoActivo : kpi.iconoBase"
           >
-            <component :is="kpi.icono" class="w-3.5 h-3.5" />
+            <span class="material-symbols-outlined text-[18px] sm:text-[20px]">{{ kpi.iconoMaterial }}</span>
           </div>
         </div>
-        <div class="mt-1.5 pt-1 border-t border-slate-100 flex items-center justify-between gap-1 text-[10px] font-data-mono text-slate-500">
-          <span class="truncate">{{ kpi.subtexto }}</span>
-          <span class="max-sm:hidden text-[9px] font-semibold shrink-0" :class="kpi.textoActivo">
-            {{ filtroActivo === kpi.filtro && kpi.filtro !== 'todos' ? 'Limpiar' : 'Filtrar' }}
-          </span>
+
+        <div class="space-y-1.5 pt-0.5">
+          <!-- Barra de progreso inferior de color -->
+          <div class="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
+            <div
+              class="h-full rounded-full transition-all duration-300"
+              :class="kpi.barraColor"
+              :style="{ width: kpi.progresoPct + '%' }"
+            ></div>
+          </div>
+
+          <div class="flex items-center justify-between gap-1 text-[10px] sm:text-[11px] font-data-mono text-slate-500">
+            <span class="truncate">
+              {{ kpi.pieEtiqueta }}:
+              <strong class="font-semibold [font-variant-numeric:tabular-nums]" :class="kpi.pieValorClase || 'text-slate-900'">
+                {{ kpi.pieValor }}
+              </strong>
+            </span>
+            <span class="font-semibold inline-flex items-center gap-0.5 shrink-0" :class="kpi.pieAccionClase">
+              <span>{{ kpi.pieAccion }}</span>
+              <span class="material-symbols-outlined text-[12px] opacity-70 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all">arrow_forward</span>
+            </span>
+          </div>
         </div>
       </button>
     </section>
@@ -147,7 +167,7 @@
           <!-- Botón Filtros con Badge Circular -->
           <button 
             type="button" 
-            @click="mostrarFiltros = !mostrarFiltros"
+            @click="mostrarFiltros = true"
             :aria-expanded="mostrarFiltros"
             class="h-10 px-3.5 rounded-xl bg-[#0B132B] hover:bg-[#1b284f] text-white text-xs font-medium flex items-center gap-2 transition-all shadow-sm active:scale-[0.98] cursor-pointer"
           >
@@ -158,76 +178,6 @@
             </span>
           </button>
         </div>
-      </div>
-
-      <!-- Panel Desplegable de Filtros Avanzados (Estado, Prioridad, Tipo, Zona) -->
-      <div
-        v-if="mostrarFiltros"
-        class="mt-2.5 pt-2.5 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2"
-      >
-        <label class="block">
-          <span class="block text-[10px] font-data-mono uppercase tracking-wider text-slate-500 mb-1">Estado</span>
-          <select
-            v-model="filtroEstado"
-            class="w-full h-9 px-2.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-800 outline-none focus:bg-white focus:border-sky-700 focus:ring-2 focus:ring-sky-100 cursor-pointer"
-          >
-            <option value="">Todos los estados</option>
-            <option value="Creado">Creado</option>
-            <option value="Programado">Programado</option>
-            <option value="En Ruta">En Ruta</option>
-            <option value="Pendiente">Pendiente</option>
-            <option value="PENDIENTE_REPROGRAMACION">Pendiente Reprogramación</option>
-            <option value="POSPONER">Posponer</option>
-            <option value="EN_ESPERA">En Espera</option>
-            <option value="Auditar">Auditar</option>
-            <option value="REVISOR_SOPORTE">Revisor Soporte</option>
-            <option value="DEBUILT_PENDIENTE">DeBuilt Pendiente</option>
-            <option value="Cerrado">Cerrado</option>
-            <option value="Cancelado">Cancelado</option>
-          </select>
-        </label>
-
-        <label class="block">
-          <span class="block text-[10px] font-data-mono uppercase tracking-wider text-slate-500 mb-1">Prioridad</span>
-          <select
-            v-model="filtroPrioridad"
-            class="w-full h-9 px-2.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-800 outline-none focus:bg-white focus:border-sky-700 focus:ring-2 focus:ring-sky-100 cursor-pointer"
-          >
-            <option value="">Todas las prioridades</option>
-            <option value="Crítica">Crítica</option>
-            <option value="Alta">Alta</option>
-            <option value="Media">Media</option>
-            <option value="Baja">Baja</option>
-          </select>
-        </label>
-
-        <label class="block">
-          <span class="block text-[10px] font-data-mono uppercase tracking-wider text-slate-500 mb-1">Tipo de Servicio</span>
-          <select
-            v-model="filtroTipo"
-            class="w-full h-9 px-2.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-800 outline-none focus:bg-white focus:border-sky-700 focus:ring-2 focus:ring-sky-100 cursor-pointer"
-          >
-            <option value="">Todos los tipos</option>
-            <option value="CLIENTE">CLIENTE</option>
-            <option value="ESCUELA">ESCUELA</option>
-            <option value="INFRA">INFRA</option>
-            <option value="INTERNO">INTERNO</option>
-          </select>
-        </label>
-
-        <label class="block">
-          <span class="block text-[10px] font-data-mono uppercase tracking-wider text-slate-500 mb-1">Zona</span>
-          <input
-            v-model="filtroZona"
-            type="text"
-            list="mesa-zonas-opciones"
-            placeholder="Todas las zonas..."
-            class="w-full h-9 px-2.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-800 placeholder:text-slate-400 outline-none focus:bg-white focus:border-sky-700 focus:ring-2 focus:ring-sky-100"
-          />
-          <datalist id="mesa-zonas-opciones">
-            <option v-for="z in zonasDisponibles" :key="z" :value="z" />
-          </datalist>
-        </label>
       </div>
 
       <!-- Fila Inferior: Pestañas horizontales sobrias + Chips Fecha + Restablecer -->
@@ -668,6 +618,239 @@
       </div>
     </Teleport>
 
+    <!-- Drawer Lateral Derecho de Filtros Avanzados (Calco PRINCIPAL/Views_Dashboard.html) -->
+    <Teleport to="body">
+      <div
+        v-if="mostrarFiltros"
+        class="fixed inset-0 z-[9550] bg-slate-900/45 backdrop-blur-[1px] flex justify-end"
+        @click.self="mostrarFiltros = false"
+      >
+        <aside
+          class="w-full max-w-md h-full bg-white shadow-2xl border-l border-slate-100 flex flex-col"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="titulo-drawer-filtros"
+        >
+          <!-- Header del Drawer -->
+          <div class="p-5 sm:p-6 pb-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/60">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="material-symbols-outlined text-[#0B132B] text-[20px]">tune</span>
+                <h2 id="titulo-drawer-filtros" class="text-base sm:text-lg font-bold text-slate-900 tracking-tight">
+                  Filtros &amp; Preferencias
+                </h2>
+              </div>
+              <p class="text-xs text-slate-400 mt-0.5">Refina el flujo operacional sin ruido visual</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button
+                type="button"
+                @click="restablecerFiltros"
+                class="text-xs text-slate-500 hover:text-slate-900 font-medium underline underline-offset-4 decoration-slate-200 hover:decoration-slate-500 transition-colors cursor-pointer"
+              >
+                Restablecer
+              </button>
+              <button
+                type="button"
+                @click="mostrarFiltros = false"
+                class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center transition-colors cursor-pointer"
+                title="Cerrar (Esc)"
+                aria-label="Cerrar panel de filtros"
+              >
+                <span class="material-symbols-outlined text-[18px]">close</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Contenido Scrollable -->
+          <div class="flex-1 overflow-y-auto p-5 sm:p-6 space-y-6">
+            <!-- Rango de Fechas -->
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                  <span class="material-symbols-outlined text-[15px] text-slate-400">calendar_month</span>
+                  Rango de Fechas
+                </span>
+                <span class="text-[11px] text-blue-600 font-semibold font-data-mono">
+                  {{ fechaDesde || fechaHasta ? `${fechaDesde || '...'} → ${fechaHasta || '...'}` : 'Histórico' }}
+                </span>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <label class="block">
+                  <span class="text-[10px] text-slate-400 uppercase font-bold block mb-1">Desde</span>
+                  <input
+                    v-model="fechaDesde"
+                    type="date"
+                    class="w-full h-9 px-2 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800 outline-none focus:bg-white focus:border-blue-500 transition-all cursor-pointer"
+                  />
+                </label>
+                <label class="block">
+                  <span class="text-[10px] text-slate-400 uppercase font-bold block mb-1">Hasta</span>
+                  <input
+                    v-model="fechaHasta"
+                    type="date"
+                    class="w-full h-9 px-2 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800 outline-none focus:bg-white focus:border-blue-500 transition-all cursor-pointer"
+                  />
+                </label>
+              </div>
+            </div>
+
+            <!-- Estado Operativo -->
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                  <span class="material-symbols-outlined text-[15px] text-slate-400">flag</span>
+                  Estado Operativo
+                </span>
+                <span class="text-[11px] text-blue-600 font-semibold font-data-mono">
+                  {{ filtroEstado ? formatearEstadoLegible(filtroEstado) : 'Todos' }}
+                </span>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <button
+                  v-for="op in OPCIONES_ESTADO_DRAWER"
+                  :key="op.valor || 'todos'"
+                  type="button"
+                  @click="filtroEstado = op.valor"
+                  class="px-3 py-2 rounded-xl border text-xs font-medium flex items-center gap-2 transition-all cursor-pointer"
+                  :class="filtroEstado === op.valor
+                    ? 'border-[#0B132B] bg-slate-900 text-white shadow-xs'
+                    : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'"
+                >
+                  <span v-if="op.punto" class="w-2 h-2 rounded-full shrink-0" :class="op.punto"></span>
+                  <span v-else class="material-symbols-outlined text-[15px] shrink-0" :class="filtroEstado === op.valor ? 'text-blue-300' : 'text-blue-600'">view_list</span>
+                  <span class="flex-1 text-left truncate">{{ op.etiqueta }}</span>
+                  <span v-if="op.icono" class="material-symbols-outlined text-[14px] shrink-0 opacity-75">{{ op.icono }}</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Prioridad -->
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                  <span class="material-symbols-outlined text-[15px] text-slate-400">speed</span>
+                  Prioridad
+                </span>
+                <span class="text-[11px] text-blue-600 font-semibold font-data-mono">
+                  {{ filtroPrioridad || 'Todas' }}
+                </span>
+              </div>
+              <div class="grid grid-cols-3 gap-2">
+                <button
+                  v-for="op in OPCIONES_PRIORIDAD_DRAWER"
+                  :key="op.valor || 'todas'"
+                  type="button"
+                  @click="filtroPrioridad = op.valor"
+                  class="px-2.5 py-2.5 rounded-xl border text-xs font-medium flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                  :class="[
+                    op.colSpan2 ? 'col-span-2' : '',
+                    filtroPrioridad === op.valor
+                      ? 'border-[#0B132B] bg-slate-900 text-white shadow-xs'
+                      : (op.baseClass || 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700')
+                  ]"
+                >
+                  <span class="material-symbols-outlined text-[15px]" :class="filtroPrioridad === op.valor ? 'text-white' : op.iconClass">{{ op.icono }}</span>
+                  <span>{{ op.etiqueta }}</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Zona & Territorio -->
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                  <span class="material-symbols-outlined text-[15px] text-slate-400">location_on</span>
+                  Zona &amp; Territorio
+                </span>
+                <span class="text-[11px] text-blue-600 font-semibold font-data-mono">
+                  {{ filtroZona || 'Todas' }}
+                </span>
+              </div>
+              <div class="grid grid-cols-2 gap-2 max-h-44 overflow-y-auto pr-1">
+                <button
+                  type="button"
+                  @click="filtroZona = ''"
+                  class="col-span-2 px-3 py-2 rounded-xl border text-xs font-medium flex items-center gap-2 transition-all cursor-pointer"
+                  :class="!filtroZona
+                    ? 'border-[#0B132B] bg-slate-900 text-white shadow-xs'
+                    : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'"
+                >
+                  <span class="material-symbols-outlined text-[16px]" :class="!filtroZona ? 'text-blue-300' : 'text-blue-600'">travel_explore</span>
+                  <span class="flex-1 text-left">Todas las zonas ({{ zonasDisponibles.length }})</span>
+                </button>
+                <button
+                  v-for="z in zonasDisponibles"
+                  :key="z"
+                  type="button"
+                  @click="filtroZona = z"
+                  class="px-2.5 py-2 rounded-xl border text-xs font-medium flex items-center gap-1.5 transition-all cursor-pointer"
+                  :class="filtroZona === z
+                    ? 'border-[#0B132B] bg-slate-900 text-white shadow-xs'
+                    : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'"
+                >
+                  <span class="material-symbols-outlined text-[14px] shrink-0" :class="filtroZona === z ? 'text-blue-300' : 'text-slate-400'">location_on</span>
+                  <span class="flex-1 text-left truncate" :title="z">{{ z }}</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Tipo de Orden -->
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                  <span class="material-symbols-outlined text-[15px] text-slate-400">category</span>
+                  Tipo de Orden
+                </span>
+                <span class="text-[11px] text-blue-600 font-semibold font-data-mono">
+                  {{ filtroTipo || 'Todos' }}
+                </span>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <button
+                  v-for="op in OPCIONES_TIPO_DRAWER"
+                  :key="op.valor || 'todos'"
+                  type="button"
+                  @click="filtroTipo = op.valor"
+                  class="px-3 py-2 rounded-xl border text-xs font-medium flex items-center gap-2 transition-all cursor-pointer"
+                  :class="[
+                    op.colSpan2 ? 'col-span-2' : '',
+                    filtroTipo === op.valor
+                      ? 'border-[#0B132B] bg-slate-900 text-white shadow-xs'
+                      : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
+                  ]"
+                >
+                  <span class="material-symbols-outlined text-[16px]" :class="filtroTipo === op.valor ? 'text-white' : op.iconClass">{{ op.icono }}</span>
+                  <span class="flex-1 text-left">{{ op.etiqueta }}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Footer del Drawer -->
+          <div class="p-4 sm:p-5 border-t border-slate-100 bg-slate-50/70 flex items-center justify-between gap-3">
+            <button
+              type="button"
+              @click="mostrarFiltros = false"
+              class="h-10 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-medium transition-colors cursor-pointer"
+            >
+              Cerrar
+            </button>
+            <button
+              type="button"
+              @click="mostrarFiltros = false"
+              class="h-10 flex-1 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shadow-sm transition-all flex items-center justify-center gap-2 active:scale-[0.99] cursor-pointer"
+            >
+              <span>Aplicar Filtros</span>
+              <span class="font-data-mono text-[11px] font-normal px-2 py-0.5 rounded-md bg-slate-800 text-slate-200">
+                {{ totalRegistros }} órdenes
+              </span>
+            </button>
+          </div>
+        </aside>
+      </div>
+    </Teleport>
+
     <!-- Modales del Ciclo de Vida del Ticket -->
     <SmartHubModal
       :visible="modalSmartHubVisible"
@@ -705,18 +888,12 @@ import ModalAsignar from '@/components/modals/ModalAsignar.vue'
 import ModalNuevoTicket from '@/components/modals/ModalNuevoTicket.vue'
 import {
   Download,
-  Calendar,
-  Hourglass,
-  CheckCircle2,
   RotateCcw,
   Inbox,
   Tag,
   X,
   LayoutGrid,
   Table2,
-  Layers,
-  ClipboardCheck,
-  AlertTriangle,
   ChevronLeft,
   ChevronRight
 } from 'lucide-vue-next'
@@ -731,6 +908,35 @@ const OPCIONES_PRIORIDAD_LOTE: Array<{ valor: PrioridadOpcion; descripcion: stri
   { valor: 'Alta', descripcion: 'Prioridad en despacho' },
   { valor: 'Media', descripcion: 'Flujo estándar SLA' },
   { valor: 'Baja', descripcion: 'Programación flexible' }
+]
+
+const OPCIONES_ESTADO_DRAWER: Array<{ valor: string; etiqueta: string; punto?: string; icono?: string }> = [
+  { valor: '', etiqueta: 'Todos' },
+  { valor: 'Creado', etiqueta: 'Creado', punto: 'bg-blue-500', icono: 'fiber_new' },
+  { valor: 'Programado', etiqueta: 'Programado', punto: 'bg-indigo-500', icono: 'calendar_month' },
+  { valor: 'Pendiente', etiqueta: 'Pendiente', punto: 'bg-amber-500', icono: 'pending_actions' },
+  { valor: 'Auditar', etiqueta: 'Auditar', punto: 'bg-purple-500', icono: 'fact_check' },
+  { valor: 'Cerrado', etiqueta: 'Cerrado', punto: 'bg-emerald-500', icono: 'task_alt' },
+  { valor: 'PENDIENTE_REPROGRAMACION', etiqueta: 'Reprogramación', punto: 'bg-rose-500', icono: 'update' },
+  { valor: 'REVISOR_SOPORTE', etiqueta: 'Revisor Soporte', punto: 'bg-sky-500', icono: 'rate_review' },
+  { valor: 'EN_ESPERA', etiqueta: 'En Espera', punto: 'bg-amber-500', icono: 'pause_circle' },
+  { valor: 'Cancelado', etiqueta: 'Cancelado', punto: 'bg-rose-500', icono: 'cancel' }
+]
+
+const OPCIONES_PRIORIDAD_DRAWER: Array<{ valor: string; etiqueta: string; icono: string; iconClass: string; baseClass?: string; colSpan2?: boolean }> = [
+  { valor: '', etiqueta: 'Todas', icono: 'tune', iconClass: 'text-blue-600' },
+  { valor: 'Baja', etiqueta: 'Baja', icono: 'arrow_downward', iconClass: 'text-slate-400' },
+  { valor: 'Media', etiqueta: 'Media', icono: 'remove', iconClass: 'text-amber-500' },
+  { valor: 'Alta', etiqueta: 'Alta', icono: 'arrow_upward', iconClass: 'text-rose-600', baseClass: 'border-rose-200 bg-rose-50/50 text-rose-700 hover:bg-rose-50 font-semibold' },
+  { valor: 'Crítica', etiqueta: 'Crítica (Urgente SLA)', icono: 'priority_high', iconClass: 'text-rose-700', baseClass: 'border-rose-300 bg-rose-100/60 text-rose-800 hover:bg-rose-100 font-bold', colSpan2: true }
+]
+
+const OPCIONES_TIPO_DRAWER: Array<{ valor: string; etiqueta: string; icono: string; iconClass: string; colSpan2?: boolean }> = [
+  { valor: '', etiqueta: 'Todos los tipos', icono: 'apps', iconClass: 'text-blue-600', colSpan2: true },
+  { valor: 'CLIENTE', etiqueta: 'Clientes', icono: 'home', iconClass: 'text-blue-600' },
+  { valor: 'ESCUELA', etiqueta: 'Escuelas', icono: 'school', iconClass: 'text-emerald-600' },
+  { valor: 'INFRA', etiqueta: 'Infraestructura', icono: 'cell_tower', iconClass: 'text-sky-600' },
+  { valor: 'INTERNO', etiqueta: 'Internos', icono: 'build_circle', iconClass: 'text-slate-600' }
 ]
 
 function leerModoVistaGuardado(): ModoVista {
@@ -825,6 +1031,8 @@ const zonaDebounced = ref('')
 const mostrarFiltros = ref(false)
 const orden = ref('recientes')
 const presetFecha = ref('todas')
+const fechaDesde = ref('')
+const fechaHasta = ref('')
 const modoVista = ref<ModoVista>(leerModoVistaGuardado())
 const seleccionados = ref(new Set<string>())
 
@@ -903,8 +1111,15 @@ function contarEstadosResumen(clavesObjetivo: string[]): number | null {
 }
 
 function coincidePresetFecha(t: Ticket, preset: string): boolean {
-  if (!preset || preset === 'todas') return true
   const raw = t.fecha_programada || t.fecha_creacion
+  if ((fechaDesde.value || fechaHasta.value) && raw) {
+    const fechaTxt = String(raw).slice(0, 10)
+    if (fechaDesde.value && fechaTxt < fechaDesde.value) return false
+    if (fechaHasta.value && fechaTxt > fechaHasta.value) return false
+  } else if ((fechaDesde.value || fechaHasta.value) && !raw) {
+    return false
+  }
+  if (!preset || preset === 'todas') return true
   if (!raw) return false
   const fecha = new Date(raw)
   if (Number.isNaN(fecha.getTime())) return true
@@ -956,7 +1171,9 @@ const cantidadFiltrosActivos = computed(() => {
     Boolean(filtroPrioridad.value),
     Boolean(filtroTipo.value),
     Boolean(filtroZona.value.trim()),
-    presetFecha.value !== 'todas'
+    presetFecha.value !== 'todas',
+    Boolean(fechaDesde.value),
+    Boolean(fechaHasta.value)
   ].filter(Boolean).length
 })
 
@@ -966,28 +1183,30 @@ const activasCount = computed(() =>
 const cerradosCount = computed(() =>
   resumenServidor.value ? Number(resumenServidor.value.cerrados ?? 0) : tickets.value.filter(esTicketCerrado).length
 )
-const creadosCount = computed(() => {
-  const srv = contarEstadosResumen(['CREADO'])
-  return srv !== null ? srv : tickets.value.filter(t => normalizarEstadoClave(t.estado) === 'CREADO').length
-})
 const programadosCount = computed(() => {
+  if (resumenServidor.value?.programados !== undefined) return Number(resumenServidor.value.programados || 0)
   const srv = contarEstadosResumen(['PROGRAMADO', 'EN_RUTA'])
   return srv !== null ? srv : tickets.value.filter(t => ['PROGRAMADO', 'EN_RUTA'].includes(normalizarEstadoClave(t.estado))).length
 })
-const creadosProgramadosCount = computed(() =>
-  resumenServidor.value ? Number(resumenServidor.value.creadosProgramados ?? 0) : tickets.value.filter(esTicketCreadoOProgramado).length
-)
-const esperaReprogCount = computed(() =>
-  resumenServidor.value ? Number(resumenServidor.value.pendienteReprogEspera ?? 0) : tickets.value.filter(esTicketPendienteEspera).length
-)
+const porAsignarCount = computed(() => {
+  if (resumenServidor.value?.por_asignar !== undefined) return Number(resumenServidor.value.por_asignar || 0)
+  const srv = contarEstadosResumen(['CREADO', 'PENDIENTE', 'PENDIENTE_REPROGRAMACION', 'POSPONER', 'EN_ESPERA'])
+  return srv !== null
+    ? srv
+    : tickets.value.filter(t => ['CREADO', 'PENDIENTE', 'PENDIENTE_REPROGRAMACION', 'POSPONER', 'EN_ESPERA'].includes(normalizarEstadoClave(t.estado))).length
+})
 const auditarCount = computed(() =>
-  resumenServidor.value ? Number(resumenServidor.value.auditarRevisor ?? 0) : tickets.value.filter(esTicketAuditar).length
+  resumenServidor.value ? Number(resumenServidor.value.auditarRevisor ?? resumenServidor.value.auditar ?? 0) : tickets.value.filter(esTicketAuditar).length
 )
 const criticosCount = computed(() =>
-  resumenServidor.value ? Number(resumenServidor.value.criticaAlta ?? 0) : tickets.value.filter(esTicketCriticoOAlto).length
+  resumenServidor.value ? Number(resumenServidor.value.criticaAlta ?? resumenServidor.value.criticos ?? 0) : tickets.value.filter(esTicketCriticoOAlto).length
 )
-const criticaSoloCount = computed(() => tickets.value.filter(t => normalizarPrioridad(t.prioridad).clave === 'critica').length)
-const altaSoloCount = computed(() => tickets.value.filter(t => normalizarPrioridad(t.prioridad).clave === 'alta').length)
+const hoyCount = computed(() => {
+  if (resumenServidor.value?.hoy !== undefined) return Number(resumenServidor.value.hoy || 0)
+  const ahora = new Date()
+  const hoyIso = `${ahora.getFullYear()}-${String(ahora.getMonth() + 1).padStart(2, '0')}-${String(ahora.getDate()).padStart(2, '0')}`
+  return tickets.value.filter(t => String(t.fecha_creacion || '').slice(0, 10) === hoyIso).length
+})
 
 const ticketsFiltrados = computed(() => {
   const filtrados = tickets.value.filter(t => {
@@ -1074,92 +1293,123 @@ const totalGlobalKpi = computed(() =>
   resumenServidor.value ? Number(resumenServidor.value.total ?? totalServidor.value ?? 0) : tickets.value.length
 )
 
-const kpisBento = computed(() => [
-  {
-    id: 'todos',
-    titulo: 'Activos / Visibles',
-    valor: activasCount.value,
-    subtexto: `${ticketsPaginados.value.length} visibles · ${totalGlobalKpi.value} total`,
-    filtro: 'todos' as FiltroMesa,
-    icono: Layers,
-    claseActiva: 'border-[#0B132B] ring-1 ring-[#0B132B]/20',
-    claseHover: 'hover:border-blue-400/60',
-    textoActivo: 'text-[#0B132B]',
-    pillActiva: 'bg-slate-900 text-white',
-    iconoBase: 'bg-blue-50/70 text-blue-900 border-blue-100',
-    iconoActivo: 'bg-[#0B132B] text-white border-[#0B132B]'
-  },
-  {
-    id: 'creados_programados',
-    titulo: 'Creados / Prog.',
-    valor: creadosProgramadosCount.value,
-    subtexto: `${creadosCount.value} cr · ${programadosCount.value} prog`,
-    filtro: 'creados_programados' as FiltroMesa,
-    icono: Calendar,
-    claseActiva: 'border-sky-600 ring-1 ring-sky-600/20',
-    claseHover: 'hover:border-sky-400/60',
-    textoActivo: 'text-sky-700',
-    pillActiva: 'bg-sky-600 text-white',
-    iconoBase: 'bg-sky-50/70 text-sky-700 border-sky-200',
-    iconoActivo: 'bg-sky-600 text-white border-sky-600'
-  },
-  {
-    id: 'espera',
-    titulo: 'Reprog. / Espera',
-    valor: esperaReprogCount.value,
-    subtexto: 'Pend. reprog. o espera',
-    filtro: 'espera' as FiltroMesa,
-    icono: Hourglass,
-    claseActiva: 'border-amber-600 ring-1 ring-amber-500/25',
-    claseHover: 'hover:border-amber-400/60',
-    textoActivo: 'text-amber-700',
-    pillActiva: 'bg-amber-600 text-white',
-    iconoBase: 'bg-amber-50/70 text-amber-700 border-amber-200',
-    iconoActivo: 'bg-amber-600 text-white border-amber-600'
-  },
-  {
-    id: 'auditar',
-    titulo: 'Auditar / Soporte',
-    valor: auditarCount.value,
-    subtexto: 'Auditoría y revisor',
-    filtro: 'auditar' as FiltroMesa,
-    icono: ClipboardCheck,
-    claseActiva: 'border-indigo-600 ring-1 ring-indigo-600/20',
-    claseHover: 'hover:border-indigo-400/60',
-    textoActivo: 'text-indigo-700',
-    pillActiva: 'bg-indigo-600 text-white',
-    iconoBase: 'bg-indigo-50/70 text-indigo-700 border-indigo-200',
-    iconoActivo: 'bg-indigo-600 text-white border-indigo-600'
-  },
-  {
-    id: 'cerradas',
-    titulo: 'Cerrados',
-    valor: cerradosCount.value,
-    subtexto: `${totalGlobalKpi.value > 0 ? Math.round((cerradosCount.value / totalGlobalKpi.value) * 100) : 0}% del total`,
-    filtro: 'cerradas' as FiltroMesa,
-    icono: CheckCircle2,
-    claseActiva: 'border-emerald-600 ring-1 ring-emerald-600/20',
-    claseHover: 'hover:border-emerald-400/60',
-    textoActivo: 'text-emerald-700',
-    pillActiva: 'bg-emerald-600 text-white',
-    iconoBase: 'bg-emerald-50/70 text-emerald-700 border-emerald-200',
-    iconoActivo: 'bg-emerald-600 text-white border-emerald-600'
-  },
-  {
-    id: 'criticos',
-    titulo: 'Crítica / Alta',
-    valor: criticosCount.value,
-    subtexto: resumenServidor.value ? 'Prioridad crítica o alta' : `${criticaSoloCount.value} crít · ${altaSoloCount.value} alta`,
-    filtro: 'criticos' as FiltroMesa,
-    icono: AlertTriangle,
-    claseActiva: 'border-rose-600 ring-1 ring-rose-600/20',
-    claseHover: 'hover:border-rose-400/60',
-    textoActivo: 'text-rose-700',
-    pillActiva: 'bg-rose-600 text-white',
-    iconoBase: 'bg-rose-50/70 text-rose-700 border-rose-200',
-    iconoActivo: 'bg-rose-600 text-white border-rose-600'
+const coberturaPct = computed(() => {
+  if (resumenServidor.value?.cobertura_ruta !== undefined) {
+    return Number(resumenServidor.value.cobertura_ruta || 0)
   }
-])
+  return activasCount.value > 0 ? Math.round((programadosCount.value / activasCount.value) * 100) : 0
+})
+
+const tasaCierrePct = computed(() => {
+  if (resumenServidor.value?.tasa_cierre !== undefined) {
+    return Number(resumenServidor.value.tasa_cierre || 0)
+  }
+  return totalGlobalKpi.value > 0 ? Math.round((cerradosCount.value / totalGlobalKpi.value) * 100) : 0
+})
+
+const kpisBento = computed(() => {
+  const pctActivas = totalGlobalKpi.value > 0 ? Math.round((activasCount.value / totalGlobalKpi.value) * 100) : 0
+  const pctPendientes = activasCount.value > 0 ? Math.round((porAsignarCount.value / activasCount.value) * 100) : 0
+
+  return [
+    {
+      id: 'total',
+      titulo: 'TOTAL TICKETS',
+      valor: totalGlobalKpi.value,
+      filtro: 'todos' as FiltroMesa,
+      badgeTexto: hoyCount.value > 0 ? `+${hoyCount.value} hoy` : '0 hoy',
+      badgeIcono: 'today',
+      badgePunto: '',
+      badgeClases: 'text-emerald-800 bg-emerald-50 border-emerald-200',
+      iconoMaterial: 'analytics',
+      iconoBase: 'bg-slate-50 text-[#003594] border-slate-200/80 group-hover:bg-[#003594] group-hover:text-white group-hover:border-[#003594]',
+      iconoActivo: 'bg-[#003594] text-white border-[#003594]',
+      claseActiva: 'border-[#003594] ring-1 ring-[#003594]/25',
+      claseHover: 'hover:border-[#003594]/50',
+      textoActivo: 'text-[#003594]',
+      textoHover: 'group-hover:text-[#003594]',
+      barraColor: 'bg-[#003594]',
+      progresoPct: totalGlobalKpi.value > 0 ? Math.max(8, pctActivas) : 0,
+      pieEtiqueta: 'Activos',
+      pieValor: activasCount.value,
+      pieValorClase: 'text-slate-900',
+      pieAccion: 'Ver mesa',
+      pieAccionClase: 'text-[#003594]'
+    },
+    {
+      id: 'programados',
+      titulo: 'PROGRAMADOS',
+      valor: programadosCount.value,
+      filtro: 'ruta' as FiltroMesa,
+      badgeTexto: 'En ruta',
+      badgeIcono: '',
+      badgePunto: 'bg-indigo-600 animate-pulse',
+      badgeClases: 'text-sky-800 bg-sky-50 border-sky-200',
+      iconoMaterial: 'event_available',
+      iconoBase: 'bg-slate-50 text-indigo-600 border-slate-200/80 group-hover:bg-indigo-600 group-hover:text-white group-hover:border-indigo-600',
+      iconoActivo: 'bg-indigo-600 text-white border-indigo-600',
+      claseActiva: 'border-indigo-600 ring-1 ring-indigo-600/25',
+      claseHover: 'hover:border-indigo-500/60',
+      textoActivo: 'text-indigo-700',
+      textoHover: 'group-hover:text-indigo-600',
+      barraColor: 'bg-indigo-600',
+      progresoPct: programadosCount.value > 0 ? Math.max(6, coberturaPct.value) : 0,
+      pieEtiqueta: 'Cobertura',
+      pieValor: `${coberturaPct.value}%`,
+      pieValorClase: 'text-slate-900',
+      pieAccion: 'En ruta',
+      pieAccionClase: 'text-indigo-700'
+    },
+    {
+      id: 'pendientes',
+      titulo: 'PENDIENTES',
+      valor: porAsignarCount.value,
+      filtro: 'asignar' as FiltroMesa,
+      badgeTexto: 'Asignar',
+      badgeIcono: '',
+      badgePunto: 'bg-amber-500 animate-pulse',
+      badgeClases: 'text-amber-800 bg-amber-50 border-amber-200',
+      iconoMaterial: 'hourglass_empty',
+      iconoBase: 'bg-slate-50 text-amber-600 border-slate-200/80 group-hover:bg-amber-600 group-hover:text-white group-hover:border-amber-600',
+      iconoActivo: 'bg-amber-600 text-white border-amber-600',
+      claseActiva: 'border-amber-500 ring-1 ring-amber-500/30',
+      claseHover: 'hover:border-amber-400/70',
+      textoActivo: 'text-amber-700',
+      textoHover: 'group-hover:text-amber-600',
+      barraColor: 'bg-amber-500',
+      progresoPct: porAsignarCount.value > 0 ? Math.max(6, pctPendientes) : 0,
+      pieEtiqueta: 'Críticos',
+      pieValor: criticosCount.value,
+      pieValorClase: criticosCount.value > 0 ? 'text-rose-700' : 'text-amber-800',
+      pieAccion: 'Por asignar',
+      pieAccionClase: 'text-amber-700'
+    },
+    {
+      id: 'cerrados',
+      titulo: 'CERRADOS',
+      valor: cerradosCount.value,
+      filtro: 'cerradas' as FiltroMesa,
+      badgeTexto: `${tasaCierrePct.value}% cierre`,
+      badgeIcono: '',
+      badgePunto: '',
+      badgeClases: 'text-emerald-800 bg-emerald-50 border-emerald-200',
+      iconoMaterial: 'check_circle',
+      iconoBase: 'bg-slate-50 text-emerald-600 border-slate-200/80 group-hover:bg-emerald-600 group-hover:text-white group-hover:border-emerald-600',
+      iconoActivo: 'bg-emerald-600 text-white border-emerald-600',
+      claseActiva: 'border-emerald-600 ring-1 ring-emerald-600/25',
+      claseHover: 'hover:border-emerald-500/60',
+      textoActivo: 'text-emerald-700',
+      textoHover: 'group-hover:text-emerald-600',
+      barraColor: 'bg-emerald-600',
+      progresoPct: cerradosCount.value > 0 ? Math.max(6, tasaCierrePct.value) : 0,
+      pieEtiqueta: 'Por auditar',
+      pieValor: auditarCount.value,
+      pieValorClase: 'text-slate-900',
+      pieAccion: 'Cerradas',
+      pieAccionClase: 'text-emerald-700'
+    }
+  ]
+})
 
 const todosVisiblesSeleccionados = computed(() => {
   return ticketsPaginados.value.length > 0 && ticketsPaginados.value.every(t => seleccionados.value.has(t.ticket_id))
@@ -1292,6 +1542,8 @@ function restablecerFiltros() {
   zonaDebounced.value = ''
   orden.value = 'recientes'
   presetFecha.value = 'todas'
+  fechaDesde.value = ''
+  fechaHasta.value = ''
   paginaActual.value = 1
 }
 
@@ -1432,13 +1684,28 @@ async function cargarTickets() {
   }
 }
 
+function onKeyDownMesa(ev: KeyboardEvent) {
+  if (ev.key === 'Escape' && mostrarFiltros.value) {
+    mostrarFiltros.value = false
+  }
+}
+
+watch(mostrarFiltros, (abierto) => {
+  try {
+    document.body.style.overflow = abierto ? 'hidden' : ''
+  } catch { /* noop */ }
+})
+
 onMounted(() => {
   cargarTickets()
   window.addEventListener('teleops:refrescar', cargarTickets)
+  window.addEventListener('keydown', onKeyDownMesa)
 })
 
 onUnmounted(() => {
   if (debounceTimer) clearTimeout(debounceTimer)
+  try { document.body.style.overflow = '' } catch { /* noop */ }
   window.removeEventListener('teleops:refrescar', cargarTickets)
+  window.removeEventListener('keydown', onKeyDownMesa)
 })
 </script>

@@ -23,7 +23,7 @@
       </div>
     </div>
 
-    <!-- Derecha: Estado Offline/Cola, Sincronizar, Notificaciones, Facultades, Perfil, Simular Rol (solo ADMIN real), Cerrar Sesión -->
+    <!-- Derecha: Estado Offline/Cola, Sincronizar, Notificaciones, Perfil (Facultades + Simular Rol ADMIN), Cerrar Sesión -->
     <div class="flex items-center gap-1.5 sm:gap-2.5">
       <!-- Indicador compacto Offline / Acciones Pendientes -->
       <div
@@ -71,62 +71,70 @@
 
       <NotificationCenter />
 
-      <button
-        type="button"
-        class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-[#f0f3ff] hover:border-[#dee8ff] text-[#0B132B] text-[11px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
-        title="Ver facultades y matriz de permisos del rol"
-        @click.stop="abrirDrawerPermisos"
-      >
-        <span class="material-symbols-outlined text-[16px] text-[#FF5E14]">verified_user</span>
-        <span class="max-sm:hidden inline">Facultades</span>
-      </button>
-
       <div class="h-6 w-px bg-[#dee8ff] max-sm:hidden block"></div>
 
-      <!-- Perfil & Simulador de Rol (exclusivo ADMIN real) -->
+      <!-- Perfil, Facultades & Simulador de Rol (exclusivo ADMIN real) -->
       <div
         class="flex items-center gap-2 select-none pl-1 relative cursor-pointer"
-        @click.stop="authStore.rolReal === 'ADMIN' ? toggleMenuRoles() : abrirDrawerPermisos()"
+        title="Perfil, Facultades y Opciones"
+        @click.stop="toggleMenuPerfil"
       >
         <div class="max-sm:hidden flex flex-col text-right mr-0.5">
           <span class="text-[13px] text-[#111c2c] leading-tight font-semibold whitespace-nowrap">
             {{ authStore.usuario.nombre }}
           </span>
-          <button
-            type="button"
-            class="font-data-mono text-[10px] text-[#45464d] hover:text-[#FF5E14] leading-tight mt-0.5 text-right cursor-pointer"
-            title="Ver facultades del rol activo"
-            @click.stop="abrirDrawerPermisos"
-          >
+          <span class="font-data-mono text-[10px] text-[#45464d] leading-tight mt-0.5">
             {{ authStore.usuario.rol }}
             <span v-if="authStore.rolSim" class="text-[#FF5E14] font-bold">(SIM)</span>
-          </button>
+          </span>
         </div>
         <div class="w-8 h-8 shrink-0 rounded-full bg-[#0B132B] flex items-center justify-center text-white shadow-sm">
           <span class="material-symbols-outlined text-[18px]">person</span>
         </div>
-        <span v-if="authStore.rolReal === 'ADMIN'" class="material-symbols-outlined text-[#76767e] text-base">expand_more</span>
+        <span class="material-symbols-outlined text-[#76767e] text-base">expand_more</span>
 
-        <!-- Dropdown de Roles: SOLO si rolReal === ADMIN -->
+        <!-- Dropdown de Perfil: Facultades (todos) + Simulador de Roles (SOLO ADMIN real) -->
         <div
-          v-if="mostrarMenuRoles && authStore.rolReal === 'ADMIN'"
-          class="absolute right-0 top-12 mt-1 w-52 bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 z-50"
+          v-if="mostrarMenuPerfil"
+          class="absolute right-0 top-12 mt-1 w-56 bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 z-50"
           @click.stop
         >
-          <div class="px-3 py-1 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-            Simular Rol (ADMIN)
+          <div class="px-3 py-1.5 border-b border-slate-100">
+            <div class="text-xs font-bold text-[#111c2c] truncate">
+              {{ authStore.usuario.nombre }}
+            </div>
+            <div class="font-data-mono text-[10px] text-slate-500 flex items-center gap-1">
+              <span>{{ authStore.usuario.rol }}</span>
+              <span v-if="authStore.rolSim" class="text-[#FF5E14] font-bold">(SIM)</span>
+            </div>
           </div>
+
           <button
-            v-for="rol in authStore.rolesDisponibles"
-            :key="rol"
             type="button"
-            class="w-full text-left px-3 py-2 text-xs flex items-center justify-between hover:bg-slate-50 transition-colors cursor-pointer"
-            :class="authStore.usuario.rol === rol ? 'font-bold text-[#ff5e14] bg-orange-50/50' : 'text-slate-700'"
-            @click="seleccionarRol(rol)"
+            class="w-full text-left px-3 py-2 text-xs font-semibold text-[#0B132B] hover:bg-[#f0f3ff] flex items-center gap-2 transition-colors cursor-pointer"
+            @click="abrirDrawerPermisos"
           >
-            <span>{{ rol }}</span>
-            <span v-if="authStore.usuario.rol === rol" class="material-symbols-outlined text-[16px] text-[#ff5e14]">check</span>
+            <span class="material-symbols-outlined text-[16px] text-[#FF5E14]">verified_user</span>
+            <span>Mis Facultades &amp; Permisos</span>
           </button>
+
+          <template v-if="authStore.rolReal === 'ADMIN'">
+            <div class="my-1 border-t border-slate-100"></div>
+            <div class="px-3 py-1 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+              Simular Rol (ADMIN)
+            </div>
+            <button
+              v-for="rol in authStore.rolesDisponibles"
+              :key="rol"
+              type="button"
+              class="w-full text-left px-3 py-2 text-xs flex items-center justify-between hover:bg-slate-50 transition-colors cursor-pointer"
+              :class="authStore.usuario.rol === rol ? 'font-bold text-[#ff5e14] bg-orange-50/50' : 'text-slate-700'"
+              @click="seleccionarRol(rol)"
+            >
+              <span>{{ rol }}</span>
+              <span v-if="authStore.usuario.rol === rol" class="material-symbols-outlined text-[16px] text-[#ff5e14]">check</span>
+            </button>
+          </template>
         </div>
       </div>
 
@@ -162,7 +170,7 @@ defineEmits(['refrescar'])
 
 const authStore = useAuthStore()
 const navStore = useNavigationStore()
-const mostrarMenuRoles = ref(false)
+const mostrarMenuPerfil = ref(false)
 const drawerPermisosAbierto = ref(false)
 
 const { isOnline, pendientesCount, sincronizando, refreshForUser, syncNow } = useOfflineQueue()
@@ -176,7 +184,7 @@ watch(
 )
 
 function abrirDrawerPermisos() {
-  mostrarMenuRoles.value = false
+  mostrarMenuPerfil.value = false
   drawerPermisosAbierto.value = true
 }
 
@@ -224,13 +232,12 @@ async function sincronizarColaAhora() {
   }
 }
 
-function toggleMenuRoles() {
-  if (authStore.rolReal !== 'ADMIN') return
-  mostrarMenuRoles.value = !mostrarMenuRoles.value
+function toggleMenuPerfil() {
+  mostrarMenuPerfil.value = !mostrarMenuPerfil.value
 }
 
 async function seleccionarRol(rol: RolUsuario) {
-  mostrarMenuRoles.value = false
+  mostrarMenuPerfil.value = false
   try {
     await authStore.simularRol(rol === 'ADMIN' ? null : rol)
     if (!puedeAccederModulo(authStore.usuario.rol, navStore.moduloActivo)) {
@@ -243,12 +250,12 @@ async function seleccionarRol(rol: RolUsuario) {
 }
 
 async function cerrarSesion() {
-  mostrarMenuRoles.value = false
+  mostrarMenuPerfil.value = false
   await authStore.logout()
 }
 
 function cerrarMenus() {
-  mostrarMenuRoles.value = false
+  mostrarMenuPerfil.value = false
 }
 
 onMounted(() => document.addEventListener('click', cerrarMenus))

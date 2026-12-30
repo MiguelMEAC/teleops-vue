@@ -12,7 +12,7 @@
     ></div>
   </div>
 
-  <div v-if="verificandoSesion" class="min-h-screen bg-[#0B132B] flex items-center justify-center text-white text-sm font-semibold">
+  <div v-if="verificandoSesion" class="min-h-screen bg-slate-50 flex items-center justify-center text-slate-600 text-sm font-semibold">
     Verificando sesión...
   </div>
   <LoginView v-else-if="!authStore.autenticado" @autenticado="alIniciarSesion" />
@@ -70,18 +70,34 @@
     <!-- Barra de Navegación Inferior Móvil (<1024px) -->
     <nav
       aria-label="Navegación rápida móvil"
-      class="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-xs border-t border-slate-200 px-1 py-1 flex items-center justify-around shadow-[0_-4px_16px_rgba(11,19,43,0.06)]"
+      class="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-xs border-t border-slate-200 px-1 py-1 flex items-center justify-between gap-1 shadow-[0_-4px_16px_rgba(11,19,43,0.06)]"
     >
+      <div class="flex items-center justify-around flex-1 min-w-0 overflow-x-auto">
+        <button
+          v-for="item in bottomNavItems"
+          :key="item.id"
+          type="button"
+          @click="navStore.navegarA(item.id)"
+          class="min-h-[44px] min-w-[44px] px-2 py-1 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors cursor-pointer shrink-0"
+          :class="navStore.moduloActivo === item.id ? 'text-[#FF5E14] bg-orange-50' : 'text-slate-500 hover:text-[#0B132B]'"
+        >
+          <span
+            class="material-symbols-outlined text-[20px]"
+            :class="navStore.moduloActivo === item.id ? '' : (item.iconClass || '')"
+          >
+            {{ item.icon }}
+          </span>
+          <span class="leading-none truncate max-w-[60px]">{{ item.label }}</span>
+        </button>
+      </div>
       <button
-        v-for="item in bottomNavItems"
-        :key="item.id"
         type="button"
-        @click="navStore.navegarA(item.id)"
-        class="min-h-[44px] min-w-[44px] px-2 py-1 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors cursor-pointer"
-        :class="navStore.moduloActivo === item.id ? 'text-[#FF5E14] bg-orange-50' : 'text-slate-500 hover:text-[#0B132B]'"
+        @click="abrirSidebarMovil"
+        title="Abrir Menú Lateral"
+        class="min-h-[44px] min-w-[48px] px-2 py-1 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold text-slate-600 hover:text-[#0B132B] hover:bg-slate-100/80 transition-colors cursor-pointer shrink-0 border-l border-slate-200/80"
       >
-        <span class="material-symbols-outlined text-[19px]">{{ item.icon }}</span>
-        <span class="leading-none truncate max-w-[60px]">{{ item.label }}</span>
+        <span class="material-symbols-outlined text-[20px]">menu</span>
+        <span class="leading-none">Menú</span>
       </button>
     </nav>
 
@@ -150,6 +166,9 @@ function manejarNoAutorizado() {
 }
 
 onMounted(async () => {
+  if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+    navStore.sidebarAbierto = false
+  }
   window.addEventListener('teleops:toast', mostrarToastGlobal)
   window.addEventListener('teleops:unauthorized', manejarNoAutorizado)
   try {
@@ -167,17 +186,29 @@ onUnmounted(() => {
   if (toastTimer) clearTimeout(toastTimer)
 })
 
-const ALL_BOTTOM_TABS: Array<{ id: ModuloId; label: string; icon: string }> = [
-  { id: 'tickets', label: 'Mesa', icon: 'confirmation_number' },
+const ALL_BOTTOM_TABS: Array<{ id: ModuloId; label: string; icon: string; iconClass?: string }> = [
+  { id: 'tickets', label: 'Tickets', icon: 'confirmation_number' },
   { id: 'programacion', label: 'Agenda', icon: 'calendar_month' },
   { id: 'smarthub', label: 'SmartHub', icon: 'engineering' },
+  { id: 'flota', label: 'Flota', icon: 'local_gas_station', iconClass: 'text-amber-600' },
   { id: 'auditoria', label: 'Auditoría', icon: 'verified' },
-  { id: 'bodega', label: 'Bodega', icon: 'inventory_2' },
 ]
 
+function puedeVerTabMovil(modulo: ModuloId): boolean {
+  if (!puedeAccederModulo(authStore.usuario.rol, modulo)) return false
+  if (modulo === 'programacion') return authStore.can('programar')
+  if (modulo === 'flota') return authStore.can('flota')
+  if (modulo === 'auditoria') return authStore.can('auditar')
+  return true
+}
+
 const bottomNavItems = computed(() =>
-  ALL_BOTTOM_TABS.filter(tab => puedeAccederModulo(authStore.usuario.rol, tab.id)).slice(0, 5)
+  ALL_BOTTOM_TABS.filter(tab => puedeVerTabMovil(tab.id))
 )
+
+function abrirSidebarMovil() {
+  navStore.sidebarAbierto = true
+}
 
 // Carga asíncrona limpia de módulos
 const MesaTicketsView = defineAsyncComponent(() => import('@/views/MesaTicketsView.vue'))
